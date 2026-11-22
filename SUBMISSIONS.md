@@ -5,3 +5,4 @@ Every Kaggle submission is tagged in git as `sub-vNN-YYYY-MM-DD`.
 | Tag | Date | Model version | Checked-CV MAP@3 | Public LB | Notes |
 |---|---|---|---|---|---|
 | sub-v01-2026-11-23 | 2026-11-23 | V1 baseline: MFCC mean/std + LightGBM, all labels as-is | 0.604 ± 0.003 | 0.737 | 60 features |
+| sub-v02-2026-11-23 | 2026-11-23 | V2: 885 librosa features + RBF-SVM + continuous confidence weights from unchecked-only noise detector | 0.830 ± 0.000 | 0.805 | CV now class-prior weighted |
