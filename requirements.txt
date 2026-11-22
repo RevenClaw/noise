@@ -1,0 +1,16 @@
+numpy
+pandas
+scipy
+scikit-learn
+statsmodels
+imbalanced-learn
+xgboost
+lightgbm
+catboost
+librosa
+soundfile
+joblib
+matplotlib
+seaborn
+tqdm
+kaggle
