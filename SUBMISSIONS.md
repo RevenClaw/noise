@@ -8,3 +8,4 @@ Every Kaggle submission is tagged in git as `sub-vNN-YYYY-MM-DD`.
 | sub-v02-2026-11-23 | 2026-11-23 | V2: 885 librosa features + RBF-SVM + continuous confidence weights from unchecked-only noise detector | 0.830 ± 0.000 | 0.805 | CV now class-prior weighted |
 | sub-v03-2026-11-23 | 2026-11-23 | V3: equal-weight geometric mean of LGBM+XGB (clip & 3 s windows, checked x3), SVM + LogReg (confidence weights) | 0.876 | 0.851 | |
 | sub-v04-2026-11-23 | 2026-11-23 | V3b: V3 ensemble + EM test-prior adaptation (Saerens 2002, beta=1) | n/a (prior shift; offline check 0.800→0.825 unweighted) | 0.860 | top-1 changed on 11% of test |
+| sub-v05-2026-11-23 | 2026-11-23 | V3 final: 6 members on extended features (LGBM/XGB clip + 3 s window, SVM, LogReg), geometric mean + EM prior | 0.881 (unw+EM 0.838) | 0.857 | public LB -0.0025 vs sub-v04 is within noise (±0.016); CV +0.005 / +0.013 |
