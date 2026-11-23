@@ -1,0 +1,62 @@
+%% md
+## 6. Results and error analysis of the best model
+
+| Submission (git tag) | Model | Checked-CV wMAP@3 | Public LB |
+|---|---|---|---|
+| `sub-v01-2026-11-23` | V1 baseline | 0.734 | 0.737 |
+| `sub-v02-2026-11-23` | V2 SVM + confidence weights | 0.830 | 0.805 |
+| `sub-v03-2026-11-23` | V3 ensemble (base features, no EM) | 0.876 | 0.851 |
+| `sub-v04-2026-11-23` | + EM test-prior adaptation | — | 0.860 |
+
+The full log is in `SUBMISSIONS.md`. The analyses below use the V3 ensemble's out-of-fold predictions on the checked clips and need `RUN_CV = True`.
+
+%% code
+if RUN_CV:
+    lab = np.asarray(train.label)[m]
+    hits = ((top3(oof_ens, classes) == lab[:, None]) * np.array([1, 1/2, 1/3])).sum(1)
+    pc = pd.DataFrame({'label': lab, 'map3': hits, 'top1': oof_ens.argmax(1) == np.searchsorted(classes, lab)})
+    per = pc.groupby('label').agg(map3=('map3', 'mean'), top1=('top1', 'mean'))
+    per['n_train'] = cnt.n; per['detector_disagreement'] = disagree
+    fig, ax = plt.subplots(1, 2, figsize=(16, 4.5))
+    per_s = per.sort_values('map3')
+    ax[0].bar(per_s.index, per_s.map3, color=['#c0504d' if v < .7 else '#4f81bd' for v in per_s.map3])
+    ax[0].tick_params(axis='x', rotation=90); ax[0].set_title('V3 per-class MAP@3 on checked clips (OOF)')
+    ax[1].scatter(per.detector_disagreement, per.map3, s=per.n_train / 2)
+    for c_, r_ in per.iterrows(): ax[1].annotate(c_, (r_.detector_disagreement, r_.map3), fontsize=7)
+    ax[1].set_xlabel('noise detector disagreement on unchecked labels'); ax[1].set_ylabel('MAP@3'); ax[1].set_title('per class (size = #train clips)')
+    plt.show()
+    print('corr(MAP@3, detector disagreement) =', round(per[['map3', 'detector_disagreement']].corr().iloc[0, 1], 3))
+    print('corr(MAP@3, class size)            =', round(per[['map3', 'n_train']].corr().iloc[0, 1], 3))
+    print('\nweakest classes:'); display(per.sort_values('map3').head(8).round(3))
+
+%% code
+if RUN_CV:
+    pred1 = classes[oof_ens.argmax(1)]
+    conf = pd.crosstab(pd.Series(lab, name='true'), pd.Series(pred1, name='pred'))
+    pairs = [(t, p_, conf.loc[t, p_]) for t in conf.index for p_ in conf.columns if t != p_ and conf.loc[t, p_] > 0]
+    print('most frequent top-1 confusions (true -> predicted, count):')
+    for t, p_, k in sorted(pairs, key=lambda z: -z[2])[:12]: print(f'  {t} -> {p_}: {k}')
+    dur = train.dur.values[m]
+    bins_ = pd.cut(dur, [0, 1, 2, 4, 8, 16, 32])
+    print('\nMAP@3 by clip duration:'); display(pd.DataFrame({'map3': hits, 'dur': bins_}).groupby('dur', observed=True).map3.agg(['mean', 'size']).round(3))
+
+%% code
+fig, ax = plt.subplots(figsize=(15, 3.5))
+o = np.argsort(-pi_train)
+ax.plot(classes[o], pi_train[o], 'o-', label='training class share (noisy labels)')
+ax.plot(classes[o], pi_test[o], 's-', label='EM-estimated test prior')
+ax.tick_params(axis='x', rotation=90); ax.legend(); ax.set_title('Test prior shift found by EM'); plt.show()
+
+%% md
+### Capabilities and limitations of the best model
+**What works**
+* Classes with a distinctive spectral or temporal signature are recognised almost perfectly: stationary textures, strongly harmonic sounds, and impulsive sounds with a clear envelope.
+* The ensemble is robust to label noise without throwing data away. The 620 clean rows are upweighted and the trees average over noisy rows.
+* EM prior adaptation corrects the mismatch between the noisy training class sizes and the test distribution with no labels.
+
+**Limitations**
+* Clip-level summary statistics lose temporal order. Sounds that differ mainly in *sequence* (rhythm patterns, speech-like content) remain the most confused pairs. Windows help only partly.
+* Very short clips (< 1 s) score lower: few frames, unstable statistics.
+* Classes whose unchecked labels are very noisy are learned from fewer effective examples. Their per-class MAP is lower, and the correlation with detector disagreement shows this.
+* Validation rests on 620 checked clips (10 per class for most classes), so differences below about 0.005 wMAP@3 are not significant. We kept models simple and used equal ensemble weights for this reason.
+* EM prior adaptation relies on calibrated probabilities. It helps tree ensembles but over-corrects the poorly calibrated SVM, so we apply it only to the final ensemble.

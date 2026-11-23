@@ -73,6 +73,7 @@ def main():
     ap.add_argument("--wpow", type=float, nargs="+", default=[0.5])
     ap.add_argument("--w_chk", type=float, default=3.0)
     ap.add_argument("--model", default="lgbm")
+    ap.add_argument("--no-cv", action="store_true", help="skip CV, only fit on all data and predict test")
     ap.add_argument("--extra", action="store_true", help="windows file includes extra features (train_win3x.pkl)")
     a = ap.parse_args()
 
@@ -95,16 +96,21 @@ def main():
             Pc = clip_mean(Pw, gtr[vmask], len(y))
             return Pc[va]
 
-        r = run_cv(fp, train, classes, seeds=(0, 1), verbose=False, n_jobs=jobs)
-        print(f"win{a.win:g} {a.model} wpow={wpow} w_chk={a.w_chk}: wMAP {r['mean']:.4f} ± {r['std']:.4f} "
-              f"unw {r['unweighted']:.4f}  {time.time()-t:.0f}s", flush=True)
+        r = None
+        if not a.no_cv:
+            r = run_cv(fp, train, classes, seeds=(0, 1), verbose=False, n_jobs=jobs)
+            print(f"win{a.win:g} {a.model} wpow={wpow} w_chk={a.w_chk}: wMAP {r['mean']:.4f} ± {r['std']:.4f} "
+                  f"unw {r['unweighted']:.4f}  {time.time()-t:.0f}s", flush=True)
 
         if a.mode == "base":
             wi, wl, ww = window_set(np.arange(len(y)), cfg, y, chk, P, gtr, nwin, wpow)
             m = M.fit(make_model(a.model), Xw[wi], wl, ww)
             test_p = clip_mean(M.full_proba(m, Xwt, C), gte, len(test))
             name = f"win{a.win:g}_{a.model}" + ("_x" if a.extra else "")
-            np.savez(FEAT / f"v3_{name}.npz", oof=r["oof"], mask=r["oof_mask"], test=test_p)
+            if r is None:
+                np.savez(FEAT / f"v3_{name}.npz", test=test_p)
+            else:
+                np.savez(FEAT / f"v3_{name}.npz", oof=r["oof"], mask=r["oof_mask"], test=test_p)
             print("cached", name)
 
 

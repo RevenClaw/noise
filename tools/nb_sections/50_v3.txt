@@ -1,0 +1,54 @@
+%% md
+## 5. V3: ensemble + window-level training + test-prior adaptation
+
+### 5.1 Analyses that shaped V3
+1. **Gradient boosting beats the SVM once trained properly.** With checked rows weighted ×3, LightGBM and XGBoost reach about 0.857 on the base features, against 0.830 for the SVM.
+2. **The trees need different noise handling than the SVM.** LightGBM ablation (wMAP@3, 2 seeds × 5 folds):
+
+| LightGBM noise setting | wMAP@3 | unweighted |
+|---|---|---|
+| plain | 0.8525 | 0.750 |
+| checked ×2 / **×3** / ×5 / ×10 | 0.849 / **0.857** / 0.854 / 0.853 | 0.758 / 0.768 / 0.769 / 0.776 |
+| confidence weights (V2 setting) | 0.848 | 0.754 |
+| confidence weights + checked ×3 / ×5 | 0.851 / 0.853 | 0.770 / 0.772 |
+| flag down-weight 0.5 + checked ×3 | 0.857 | 0.774 |
+| drop flagged + checked ×5 | 0.814 | 0.783 |
+
+   The scores don't move monotonically with the checked weight (×2 0.849, ×3 0.857, ×5 0.854), so the CV noise floor is about ±0.005. Within that, **upweighting the 620 clean rows is the only consistent gain for trees**. Detector-based re-weighting doesn't help them: boosted trees with row and column subsampling already average out label noise. Dropping rows is harmful for the same reason as with the SVM.
+3. **Window-level training** (3 s windows, clip = mean of windows) scores 0.860 against 0.857 for LightGBM and raises unweighted accuracy from 0.768 to 0.78. It also adds model diversity.
+4. **Temporal extras** (§2) lift LightGBM from 0.857 to **0.864**.
+5. **Ensembling.** Members from different families make different errors. An equal-weight **geometric mean** (average of log-probabilities) was as good as or better than weights tuned on the OOF predictions. Tuned weights would overfit the 620 checked clips, so we use equal weights.
+6. **Test-prior shift.** The predicted test class distribution is clearly flatter than the training class sizes. Large classes such as C21 and C04 get roughly half their training share, while C05, C11 and C28 get 2–4×. We adapt the posteriors with **EM prior estimation** (Saerens, Latinne & Decaestecker, 2002), a classical EM over the unknown test prior $\pi$:
+$$q_i(c) \propto p_i(c)\,\frac{\pi_c}{\pi^{train}_c}, \qquad \pi_c \leftarrow \frac1N\sum_i q_i(c).$$
+   We validated it offline under a *known* shift: training prior → the balanced checked set. EM recovers the checked prior (r = 0.88) and lifts the ensemble's unweighted MAP@3 from 0.800 to 0.825 (knowing the true prior would give 0.864). On the public LB it raised V3 from 0.851 to **0.860**.
+7. **Tried and not adopted:** self-training with pseudo-labelled test clips (0.854–0.859 against 0.857, within noise); bag-of-audio-words histograms from a 512-word k-means codebook (0.69 alone, no gain when concatenated or blended); SVM/LogReg soft labels.
+
+%% code
+from src import v3_ensemble as V3
+from src.prior_em import em_prior, adjust
+V3_CLIP = ['lgbm_x', 'xgb_x', 'svm_x', 'logreg_x']       # clip-level members (stats + temporal extras)
+V3_WIN = [('lgbm', 'win3_lgbm_x'), ('xgb', 'win3_xgb_x')] # window-level members
+for name in V3_CLIP:
+    V3.run_base(name, do_cv=RUN_CV)
+for model, name in V3_WIN:
+    !{sys.executable} -m src.win_model base --win 3 --wpow 1.0 --model {model} --extra {'' if RUN_CV else '--no-cv'}
+V3_MEMBERS = V3_CLIP + [n for _, n in V3_WIN]
+
+%% code
+Z = {n: np.load(FEAT / f'v3_{n}.npz') for n in V3_MEMBERS}
+geo = lambda arrs: (lambda g: g / g.sum(1, keepdims=True))(np.exp(np.mean([np.log(a + 1e-6) for a in arrs], 0)))
+n_c = np.bincount(y, minlength=C); pi_train = n_c / n_c.sum()
+p_ens = geo([Z[n]['test'] for n in V3_MEMBERS])
+pi_test = em_prior(p_ens, pi_train)
+p_v3 = adjust(p_ens, pi_train, pi_test)
+write_submission(test.id, p_v3, classes, f'{OUT}/submission_v3.csv')
+print('top-1 changed by EM prior adaptation:', f'{(p_v3.argmax(1) != p_ens.argmax(1)).mean():.3f}')
+if RUN_CV:
+    m = Z[V3_MEMBERS[0]]['mask']; yl = np.asarray(train.label)[m]; pw = prior_weights(train)[m]
+    rows = [(n, map3_proba(yl, Z[n]['oof'][m], classes, pw), map3_proba(yl, Z[n]['oof'][m], classes)) for n in V3_MEMBERS]
+    oof_ens = geo([Z[n]['oof'][m] for n in V3_MEMBERS])
+    rows.append(('V3 ensemble (geo mean)', map3_proba(yl, oof_ens, classes, pw), map3_proba(yl, oof_ens, classes)))
+    for drop in V3_MEMBERS:   # leave-one-out: what each member adds
+        e = geo([Z[n]['oof'][m] for n in V3_MEMBERS if n != drop])
+        rows.append((f'  ensemble without {drop}', map3_proba(yl, e, classes, pw), map3_proba(yl, e, classes)))
+    display(pd.DataFrame(rows, columns=['model', 'wMAP@3 (pooled OOF)', 'unweighted']).round(4))

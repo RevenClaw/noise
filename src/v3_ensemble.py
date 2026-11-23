@@ -56,7 +56,8 @@ BASE = {
 }
 
 
-def run_base(name):
+def run_base(name, do_cv=True):
+    """CV (optional) + final fit for one member; caches OOF (if CV ran) and test probabilities."""
     train, test, classes, X, Xt, y, chk = setup()
     C = len(classes)
     P = unchecked_oof(X, y, chk, C)
@@ -69,11 +70,16 @@ def run_base(name):
         return M.full_proba(M.fit(make(), F[rows], labs, w), F[va], C)
 
     t = time.time()
-    r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=jobs)
+    r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=jobs) if do_cv else None
     rows, labs, w = make_train_set(np.arange(len(y)), y, chk, P, cfg)
     test_p = M.full_proba(M.fit(make(), F[rows], labs, w), Ft, C)
-    np.savez(FEAT / f"v3_{name}.npz", oof=r["oof"], mask=r["oof_mask"], test=test_p)
-    print(f"{name:9s} wMAP {r['mean']:.4f} ± {r['std']:.4f} unw {r['unweighted']:.4f}  {time.time()-t:.0f}s", flush=True)
+    if r is None:
+        np.savez(FEAT / f"v3_{name}.npz", test=test_p)
+        print(f"{name:9s} fitted (no CV)  {time.time()-t:.0f}s", flush=True)
+    else:
+        np.savez(FEAT / f"v3_{name}.npz", oof=r["oof"], mask=r["oof_mask"], test=test_p)
+        print(f"{name:9s} wMAP {r['mean']:.4f} ± {r['std']:.4f} unw {r['unweighted']:.4f}  {time.time()-t:.0f}s", flush=True)
+    return r
 
 
 def blend(names=None):
