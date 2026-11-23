@@ -1,0 +1,13 @@
+{
+  "id": "shradulsharma/listening-past-the-noise-final",
+  "title": "Listening Past the Noise - final",
+  "code_file": "final_submission.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": false,
+  "dataset_sources": [],
+  "competition_sources": ["project4"],
+  "kernel_sources": []
+}

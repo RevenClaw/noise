@@ -7,3 +7,4 @@ __pycache__/
 *.npy
 *.pkl
 catboost_info/
+kaggle_kernel/final_submission.ipynb
