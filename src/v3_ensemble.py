@@ -37,9 +37,9 @@ BASE = {
     "svm":      ("stats", lambda: M.svm(), 5, {}),
     "logreg":   ("stats", lambda: M.logreg(C=0.05), 5, {}),
     "lgbm":     ("stats", lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2,
-                                         max_bin=63, num_leaves=15, min_child_samples=8), 1, {"w_chk": 3}),
+                                         max_bin=63, num_leaves=15, min_child_samples=8), 1, {"w_chk": 3, "mode": None}),
     "xgb":      ("stats", lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5,
-                                         colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3}),
+                                         colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3, "mode": None}),
     "svm_boaw": ("boaw", lambda: M.svm(C=10.0), 5, {}),
 }
 
@@ -66,7 +66,7 @@ def run_base(name):
 
 def blend(names=None):
     train, test, classes, X, Xt, y, chk = setup()
-    names = names or [n for n in BASE if (FEAT / f"v3_{n}.npz").exists()]
+    names = names or sorted(p.stem[3:] for p in FEAT.glob("v3_*.npz"))
     Z = {n: np.load(FEAT / f"v3_{n}.npz") for n in names}
     m = Z[names[0]]["mask"]
     yl = np.asarray(train["label"])[m]
@@ -114,3 +114,22 @@ if __name__ == "__main__":
             run_base(n)
     elif sys.argv[1] == "blend":
         blend(sys.argv[2:] or None)
+
+
+V3_MEMBERS = ["lgbm", "xgb", "win3_lgbm", "win3_xgb", "svm", "logreg"]
+
+
+def submit_v3(names=V3_MEMBERS, tag="v3_geo6"):
+    """Equal-weight geometric mean (log-probability average) of the cached members."""
+    train, test, classes, *_ = setup()
+    T = np.stack([np.load(FEAT / f"v3_{n}.npz")["test"] for n in names])
+    p = np.exp(np.log(T + 1e-6).mean(0))
+    p /= p.sum(1, keepdims=True)
+    np.save(FEAT / f"{tag}_test_proba.npy", p)
+    out = ROOT / "submissions" / f"{tag}.csv"
+    write_submission(test["id"], p, classes, out)
+    print("wrote", out)
+
+
+if __name__ == "__main__" and sys.argv[1] == "submit":
+    submit_v3()
