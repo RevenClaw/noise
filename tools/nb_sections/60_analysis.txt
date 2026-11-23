@@ -7,6 +7,9 @@
 | `sub-v02-2026-11-23` | V2 SVM + confidence weights | 0.830 | 0.805 |
 | `sub-v03-2026-11-23` | V3 ensemble (base features, no EM) | 0.876 | 0.851 |
 | `sub-v04-2026-11-23` | + EM test-prior adaptation | — | 0.860 |
+| `sub-v05-2026-11-23` | **V3 final**: all 6 members on extended features + EM | **0.881** | 0.857 |
+
+Submissions 4 and 5 differ by 0.0025 on the public LB. That is far below the public split's standard error (about ±0.016 with 478 clips), and they disagree on only 8% of top-1 predictions. We pick the final model by checked-CV, where it is better (+0.005 wMAP@3, +0.013 unweighted after EM), rather than chase the public 30%.
 
 The full log is in `SUBMISSIONS.md`. The analyses below use the V3 ensemble's out-of-fold predictions on the checked clips and need `RUN_CV = True`.
 
@@ -48,15 +51,16 @@ ax.plot(classes[o], pi_test[o], 's-', label='EM-estimated test prior')
 ax.tick_params(axis='x', rotation=90); ax.legend(); ax.set_title('Test prior shift found by EM'); plt.show()
 
 %% md
-### Capabilities and limitations of the best model
-**What works**
-* Classes with a distinctive spectral or temporal signature are recognised almost perfectly: stationary textures, strongly harmonic sounds, and impulsive sounds with a clear envelope.
-* The ensemble is robust to label noise without throwing data away. The 620 clean rows are upweighted and the trees average over noisy rows.
-* EM prior adaptation corrects the mismatch between the noisy training class sizes and the test distribution with no labels.
+### Capabilities and limitations of the best model (from the analysis above)
+**Strengths**
+* Most categories are recognised reliably. 25 of 41 classes reach a per-class MAP@3 above 0.85 on the held-out checked clips (median 0.93), and the ensemble's top-1 accuracy on checked clips is 0.74 (unweighted, before EM).
+* **Clip length barely matters.** Clips of 1 s or less score 0.84, on par with 2–4 s clips (0.86), because the per-clip statistics and the window averaging both adapt to the length. Only the longest recordings (over 16 s, n = 40) drop to 0.73. Long recordings are more likely to contain other sounds and background, which dilute the averaged evidence.
+* It handles label noise without throwing data away: the clean rows are upweighted and the trees average over noisy rows. EM prior adaptation fixes the train/test class-mix mismatch without labels.
 
-**Limitations**
-* Clip-level summary statistics lose temporal order. Sounds that differ mainly in *sequence* (rhythm patterns, speech-like content) remain the most confused pairs. Windows help only partly.
-* Very short clips (< 1 s) score lower: few frames, unstable statistics.
-* Classes whose unchecked labels are very noisy are learned from fewer effective examples. Their per-class MAP is lower, and the correlation with detector disagreement shows this.
-* Validation rests on 620 checked clips (10 per class for most classes), so differences below about 0.005 wMAP@3 are not significant. We kept models simple and used equal ensemble weights for this reason.
-* EM prior adaptation relies on calibrated probabilities. It helps tree ensembles but over-corrects the poorly calibrated SVM, so we apply it only to the final ensemble.
+**Weaknesses**
+* **Small classes are the weak spot.** The weakest classes (C35, C39, C03, C40, C02, C08) all have only 42–73 training clips, and per-class MAP@3 correlates with class size (r = +0.51). Two effects add up: fewer examples, and a prior that, correctly for this metric, favours frequent classes in close calls.
+* **C03 and C39 are special.** Almost all of their clips are checked (40/42 and 40/48), so in each CV fold the model trains on only about 32 examples. Their errors spread over many classes (C03 → C23, C18, C27, C09, C31) rather than one look-alike, which points to too little coverage rather than a single confusable class.
+* **Noisier classes are learned worse.** Per-class MAP@3 correlates negatively with the detector's disagreement rate on that class's unchecked labels (r = −0.58). Noise reduces the effective training set even with soft handling.
+* **Recurring confusions:** C38 → C25 (7 of 40 checked clips), C05 → C26 / C11, C39 → C34 / C28, C37 → C17. These are candidates for acoustically similar categories. Clip-level summary statistics discard temporal order, which is probably why some of these pairs stay confused.
+* **Validation is small:** 620 checked clips, 10 per class for most classes. Differences below about 0.005 wMAP@3 are not significant. This is why we used equal ensemble weights and did not tune hyperparameters aggressively. For the same reason the leave-one-out table above (for example, removing `xgb_x` gives +0.002) is not acted on.
+* **EM prior adaptation needs calibrated probabilities.** It helps the tree ensemble but over-corrects the SVM on its own, so it is applied only to the final ensemble.

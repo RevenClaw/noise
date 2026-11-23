@@ -11,10 +11,12 @@ An RBF-SVM is trained **on unchecked rows only**, with 5-fold out-of-fold predic
 %% code
 P = unchecked_oof(X, y, chk, C)
 u = ~chk
-disagree = pd.Series(P[u].argmax(1) != y[u], index=np.asarray(train.label)[u]).groupby(level=0).mean().sort_values()
+dis_rows = pd.Series(P[u].argmax(1) != y[u], index=np.asarray(train.label)[u])
+n_unchk = dis_rows.groupby(level=0).size()
+disagree = dis_rows.groupby(level=0).mean()[n_unchk >= 10].sort_values()   # C03 / C39 have only 2 / 8 unchecked rows
 fig, ax = plt.subplots(figsize=(15, 3.5)); ax.bar(disagree.index, disagree.values, color='#c0504d')
 ax.set_title('Unchecked rows: OOF detector disagrees with the given label (noise + model error)'); ax.tick_params(axis='x', rotation=90); plt.show()
-print(f'overall disagreement on unchecked rows: {disagree.mean():.3f} (class range {disagree.min():.2f}-{disagree.max():.2f})')
+print(f'disagreement over all unchecked rows: {dis_rows.mean():.3f}; per class (>=10 unchecked rows): {disagree.min():.2f} - {disagree.max():.2f}')
 
 %% md
 ### 4.3 What to do with suspicious rows: ablation (RBF-SVM, checked-CV wMAP@3, 2 seeds × 5 folds)

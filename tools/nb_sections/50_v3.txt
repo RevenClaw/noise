@@ -16,8 +16,17 @@
 
    The scores don't move monotonically with the checked weight (×2 0.849, ×3 0.857, ×5 0.854), so the CV noise floor is about ±0.005. Within that, **upweighting the 620 clean rows is the only consistent gain for trees**. Detector-based re-weighting doesn't help them: boosted trees with row and column subsampling already average out label noise. Dropping rows is harmful for the same reason as with the SVM.
 3. **Window-level training** (3 s windows, clip = mean of windows) scores 0.860 against 0.857 for LightGBM and raises unweighted accuracy from 0.768 to 0.78. It also adds model diversity.
-4. **Temporal extras** (§2) lift LightGBM from 0.857 to **0.864**.
-5. **Ensembling.** Members from different families make different errors. An equal-weight **geometric mean** (average of log-probabilities) was as good as or better than weights tuned on the OOF predictions. Tuned weights would overfit the 620 checked clips, so we use equal weights.
+4. **Temporal extras** (§2) lift every clip-level member: LightGBM 0.857 → **0.864**, XGBoost 0.848 → **0.863**, SVM 0.830 → 0.846, LogReg 0.825 → 0.840. At window level XGBoost gains (0.859 → **0.865**, the best single model, unweighted 0.80), while LightGBM doesn't (0.860 → 0.856).
+5. **Ensembling.** Members from different families make different errors. An equal-weight **geometric mean** (average of log-probabilities) was as good as or better than weights tuned on the OOF predictions. Tuned weights would overfit the 620 checked clips, so we use equal weights. Pooled OOF wMAP@3 (unweighted after EM in brackets):
+
+| ensemble | wMAP@3 | unweighted + EM |
+|---|---|---|
+| 6 members on base features (submission 3/4) | 0.876 | 0.825 |
+| trees only, extended features | 0.873 | 0.827 |
+| all 12 members (base + extended) | 0.880 | 0.831 |
+| **6 members on extended features (final V3)** | **0.881** | **0.838** |
+
+   SVM and LogReg are weaker alone, but dropping them hurts the ensemble because they add diversity the trees lack.
 6. **Test-prior shift.** The predicted test class distribution is clearly flatter than the training class sizes. Large classes such as C21 and C04 get roughly half their training share, while C05, C11 and C28 get 2–4×. We adapt the posteriors with **EM prior estimation** (Saerens, Latinne & Decaestecker, 2002), a classical EM over the unknown test prior $\pi$:
 $$q_i(c) \propto p_i(c)\,\frac{\pi_c}{\pi^{train}_c}, \qquad \pi_c \leftarrow \frac1N\sum_i q_i(c).$$
    We validated it offline under a *known* shift: training prior → the balanced checked set. EM recovers the checked prior (r = 0.88) and lifts the ensemble's unweighted MAP@3 from 0.800 to 0.825 (knowing the true prior would give 0.864). On the public LB it raised V3 from 0.851 to **0.860**.
