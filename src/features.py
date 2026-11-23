@@ -62,7 +62,14 @@ def _stats(x: np.ndarray, name: str, full: bool = True) -> dict[str, float]:
 
 def extract_clip(path: str | os.PathLike) -> tuple[dict[str, float], np.ndarray]:
     y, orig_sr, dur = load(path)
-    feats: dict[str, float] = {"duration": dur, "orig_sr": orig_sr}
+    feats, frames = features_from_array(y, dur)
+    feats["orig_sr"] = orig_sr
+    return feats, frames
+
+
+def features_from_array(y: np.ndarray, dur: float) -> tuple[dict[str, float], np.ndarray]:
+    """All clip-level features for a mono signal at SR (``dur`` = original duration in s)."""
+    feats: dict[str, float] = {"duration": dur}
 
     peak = np.abs(y).max() if len(y) else 0.0
     feats["peak"] = float(peak)
