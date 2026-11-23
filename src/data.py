@@ -1,14 +1,26 @@
 """Load metadata and cached features."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = ROOT / "data"
-FEAT = ROOT / "features"
+# On Kaggle set PS4_DATA=/kaggle/input/<dataset> and PS4_FEAT=/kaggle/working/features
+DATA = Path(os.environ.get("PS4_DATA", ROOT / "data"))
+FEAT = Path(os.environ.get("PS4_FEAT", ROOT / "features"))
+FEAT.mkdir(parents=True, exist_ok=True)
+N_JOBS = int(os.environ.get("PS4_JOBS", min(14, os.cpu_count() or 4)))
+
+
+def audio_dir(split: str) -> Path:
+    """Folder holding <id>.wav for a split (the Kaggle zip nests it as audio/audio/<split>)."""
+    for d in (DATA / "audio" / split, DATA / "audio" / "audio" / split):
+        if d.is_dir():
+            return d
+    raise FileNotFoundError(f"no audio folder for {split} under {DATA}")
 
 
 def load_meta() -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:

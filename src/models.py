@@ -10,12 +10,31 @@ from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler, QuantileTransformer
 from sklearn.svm import SVC
+import os
+import shutil
+
+import subprocess
+
+
+def _has_cuda() -> bool:
+    """True only if nvidia-smi actually lists a GPU (the binary can exist with no usable device)."""
+    if not shutil.which("nvidia-smi"):
+        return False
+    try:
+        out = subprocess.run(["nvidia-smi", "-L"], capture_output=True, text=True, timeout=10)
+        return out.returncode == 0 and "GPU" in out.stdout
+    except Exception:
+        return False
+
+
+# use the GPU for XGBoost when one is usable (laptop RTX 4060 / Kaggle GPU), else CPU
+XGB_DEVICE = "cuda" if _has_cuda() else "cpu"
 
 
 def lgbm(seed=0, **kw):
     p = dict(objective="multiclass", n_estimators=500, learning_rate=0.05, num_leaves=31,
              min_child_samples=10, subsample=0.8, subsample_freq=1, colsample_bytree=0.3,
-             reg_lambda=1.0, n_jobs=14, verbose=-1, random_state=seed)
+             reg_lambda=1.0, n_jobs=min(14, os.cpu_count() or 4), verbose=-1, random_state=seed)
     p.update(kw)
     return lgb.LGBMClassifier(**p)
 
@@ -23,7 +42,7 @@ def lgbm(seed=0, **kw):
 def xgbc(seed=0, **kw):
     p = dict(n_estimators=600, learning_rate=0.05, max_depth=6, subsample=0.8,
              colsample_bytree=0.3, min_child_weight=1, reg_lambda=1.0, tree_method="hist",
-             device="cuda", random_state=seed, eval_metric="mlogloss")
+             device=XGB_DEVICE, n_jobs=-1, random_state=seed, eval_metric="mlogloss")
     p.update(kw)
     return xgb.XGBClassifier(**p)
 

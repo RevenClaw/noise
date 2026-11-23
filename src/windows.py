@@ -15,8 +15,9 @@ import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
 
-from src.data import DATA, FEAT, load_meta
+from src.data import FEAT, N_JOBS, audio_dir, load_meta
 from src.features import SR, features_from_array, load
+from src.features_extra import extra_from_array
 
 warnings.filterwarnings("ignore")
 
@@ -35,6 +36,7 @@ def clip_windows(path, win: float, hop: float, max_windows: int = 10):
     rows = []
     for k, seg in enumerate(segs):
         f, _ = features_from_array(seg, dur)
+        f.update(extra_from_array(seg))
         f["win_idx"] = k
         f["n_win"] = len(segs)
         rows.append(f)
@@ -45,12 +47,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--win", type=float, default=3.0)
     ap.add_argument("--hop", type=float, default=1.5)
-    ap.add_argument("--jobs", type=int, default=14)
+    ap.add_argument("--jobs", type=int, default=N_JOBS)
     a = ap.parse_args()
     train, test, _ = load_meta()
     for split, df in [("train", train), ("test", test)]:
         res = Parallel(n_jobs=a.jobs, verbose=2)(
-            delayed(clip_windows)(DATA / "audio" / split / f"{i}.wav", a.win, a.hop) for i in df["id"]
+            delayed(clip_windows)(audio_dir(split) / f"{i}.wav", a.win, a.hop) for i in df["id"]
         )
         recs = []
         for i, rows in zip(df["id"], res):
@@ -58,7 +60,7 @@ def main():
                 r["id"] = i
                 recs.append(r)
         W = pd.DataFrame(recs)
-        W.to_pickle(FEAT / f"{split}_win{a.win:g}.pkl")
+        W.to_pickle(FEAT / f"{split}_win{a.win:g}x.pkl")
         print(split, W.shape, "windows per clip", round(len(W) / len(df), 2))
 
 

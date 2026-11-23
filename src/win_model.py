@@ -18,9 +18,10 @@ from src.data import FEAT
 from src.v2_noise import make_train_set, setup, unchecked_oof
 
 
-def load_windows(win: float, train, test):
-    Wtr = pd.read_pickle(FEAT / f"train_win{win:g}.pkl")
-    Wte = pd.read_pickle(FEAT / f"test_win{win:g}.pkl")
+def load_windows(win, train, test):
+    win = f"{win:g}" if isinstance(win, float) else win
+    Wtr = pd.read_pickle(FEAT / f"train_win{win}.pkl")
+    Wte = pd.read_pickle(FEAT / f"test_win{win}.pkl")
     pos_tr = pd.Series(np.arange(len(train)), index=train["id"])
     pos_te = pd.Series(np.arange(len(test)), index=test["id"])
     gtr = pos_tr.loc[Wtr["id"]].values  # clip position of each window
@@ -72,12 +73,13 @@ def main():
     ap.add_argument("--wpow", type=float, nargs="+", default=[0.5])
     ap.add_argument("--w_chk", type=float, default=3.0)
     ap.add_argument("--model", default="lgbm")
+    ap.add_argument("--extra", action="store_true", help="windows file includes extra features (train_win3x.pkl)")
     a = ap.parse_args()
 
     train, test, classes, X, Xt, y, chk = setup()
     C = len(classes)
     P = unchecked_oof(X, y, chk, C)
-    Xw, gtr, nwin, Xwt, gte = load_windows(a.win, train, test)
+    Xw, gtr, nwin, Xwt, gte = load_windows(f"{a.win:g}x" if a.extra else a.win, train, test)
     print(f"windows: train {len(Xw)}, test {len(Xwt)}")
     cfg = dict(w_chk=a.w_chk)
     jobs = 5 if a.model == "lgbm" else 1
@@ -101,7 +103,7 @@ def main():
             wi, wl, ww = window_set(np.arange(len(y)), cfg, y, chk, P, gtr, nwin, wpow)
             m = M.fit(make_model(a.model), Xw[wi], wl, ww)
             test_p = clip_mean(M.full_proba(m, Xwt, C), gte, len(test))
-            name = f"win{a.win:g}_{a.model}"
+            name = f"win{a.win:g}_{a.model}" + ("_x" if a.extra else "")
             np.savez(FEAT / f"v3_{name}.npz", oof=r["oof"], mask=r["oof_mask"], test=test_p)
             print("cached", name)
 

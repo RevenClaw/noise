@@ -22,6 +22,8 @@ import librosa
 from joblib import Parallel, delayed
 from scipy.stats import kurtosis, skew
 
+from src.data import DATA, FEAT, N_JOBS, audio_dir
+
 warnings.filterwarnings("ignore")
 
 SR = 22050          # resample everything to a common rate
@@ -154,16 +156,13 @@ def extract_split(ids: list[str], audio_dir: Path, jobs: int) -> tuple[pd.DataFr
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--data", default="data")
-    ap.add_argument("--out", default="features")
-    ap.add_argument("--jobs", type=int, default=14)
+    ap.add_argument("--jobs", type=int, default=N_JOBS)
     args = ap.parse_args()
-    data, out = Path(args.data), Path(args.out)
-    out.mkdir(exist_ok=True)
+    data, out = DATA, FEAT
 
     for split in ["train", "test"]:
         ids = pd.read_csv(data / f"{split}.csv", dtype={"id": str})["id"].tolist()
-        df, frames = extract_split(ids, data / "audio" / split, args.jobs)
+        df, frames = extract_split(ids, audio_dir(split), args.jobs)
         df.to_pickle(out / f"{split}_stats.pkl")
         np.savez_compressed(out / f"{split}_frames.npz", **{i: f for i, f in zip(ids, frames)})
         print(split, df.shape)

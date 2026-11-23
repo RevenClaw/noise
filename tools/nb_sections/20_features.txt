@@ -1,0 +1,15 @@
+%% md
+## 2. Features (hand-crafted with librosa)
+
+All clips are 22.05 kHz mono. For each clip we normalise the peak, trim leading and trailing silence (keeping the original duration as a feature) and compute frame-level descriptors with `n_fft=1024`, `hop=512`:
+
+* **Base set (885 features, `src/features.py`):** 30 MFCCs + Δ + ΔΔ, 64-band log-mel, spectral centroid, bandwidth, roll-off, flatness, ZCR and RMS, 7-band spectral contrast, chroma and onset strength. Each is summarised over time by mean, std, min, max, 10/50/90th percentiles, skewness and kurtosis. We also add duration, trimmed duration, silence ratio, onset rate and onset periodicity.
+* **Temporal extras (461 features, `src/features_extra.py`):** log-mel percentiles, max and skew per band; *modulation* per band (mean |Δ| and std of Δ, i.e. how fast each band changes); spectral flux; and envelope shape (position of the RMS peak, attack and decay slopes, number of energy bursts, time above −6/−12/−20/−30 dB).
+* **Windows (`src/windows.py`):** 3 s windows with a 1.5 s hop (at most 10 per clip). Each window gets the same features, and a clip's prediction is the mean over its windows. Test clips are short, so this brings the training rows closer to what test looks like.
+
+%% code
+t = time.time()
+!{sys.executable} -m src.features
+!{sys.executable} -m src.features_extra
+!{sys.executable} -m src.windows --win 3 --hop 1.5
+print(f'feature extraction: {time.time() - t:.0f}s')

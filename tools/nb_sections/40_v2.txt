@@ -1,0 +1,49 @@
+%% md
+## 4. V2: full features + noise-aware training
+
+### 4.1 Analysis that motivated V2
+* V1 only sees average timbre. The full 885-feature set lifts every model a lot (same CV folds, no noise handling): logistic regression 0.795, **RBF-SVM 0.812**, kNN 0.719. The SVM was the strongest single model at this stage.
+* To deal with the wrong labels we first need to know *which* labels are suspicious, without leaking the held-out checked labels.
+
+### 4.2 A leakage-free noise detector
+An RBF-SVM is trained **on unchecked rows only**, with 5-fold out-of-fold prediction. This gives every unchecked row a probability $P_{i,c}$ that was computed without its own label and without any checked label. Because it never sees a checked label, the same $P$ can be shared by every outer CV fold. For each class we set a threshold $t_c$ (the mean of $P_{i,c}$ over rows labelled $c$), in the style of confident learning.
+
+%% code
+P = unchecked_oof(X, y, chk, C)
+u = ~chk
+disagree = pd.Series(P[u].argmax(1) != y[u], index=np.asarray(train.label)[u]).groupby(level=0).mean().sort_values()
+fig, ax = plt.subplots(figsize=(15, 3.5)); ax.bar(disagree.index, disagree.values, color='#c0504d')
+ax.set_title('Unchecked rows: OOF detector disagrees with the given label (noise + model error)'); ax.tick_params(axis='x', rotation=90); plt.show()
+print(f'overall disagreement on unchecked rows: {disagree.mean():.3f} (class range {disagree.min():.2f}-{disagree.max():.2f})')
+
+%% md
+### 4.3 What to do with suspicious rows: ablation (RBF-SVM, checked-CV wMAP@3, 2 seeds × 5 folds)
+
+| Strategy | wMAP@3 | unweighted |
+|---|---|---|
+| no handling | 0.8125 | 0.745 |
+| checked rows ×3 or ×10 | 0.8126 | 0.745 |
+| **drop** flagged rows | 0.777 | **0.765** |
+| relabel flagged rows to the detector's choice (conf ≥ 0.5 / 0.7) | 0.768 | 0.754 |
+| soft labels $\alpha\,\text{onehot} + (1-\alpha)P$, α = 0.7 / 0.5 | 0.807 / 0.805 | 0.741 / 0.729 |
+| down-weight flagged rows ×0.2 | 0.828 | 0.753 |
+| drop + prior correction | 0.776 | 0.749 |
+| **continuous confidence weight** $w_i=\mathrm{clip}(P_{i,y_i}/t_{y_i},\,0.2,\,1)$ | **0.830** | 0.752 |
+
+**Reading the ablation.**
+* Hard decisions (drop or relabel) *hurt* even though they raise unweighted accuracy. The detector also flags hard but *correctly labelled* clips of the large classes, and those classes carry most of the test mass. Prior correction after dropping didn't recover the loss, so the cause is lost information, not a shifted prior.
+* Soft weighting keeps every clip but trusts each one in proportion to how well the detector supports its label. That is the best option for the SVM.
+* Upweighting checked rows has no effect on the SVM. Those rows are probably already margin support vectors that aren't at the C bound, so raising their C changes nothing.
+
+%% code
+from src.v2_noise import BEST
+print('V2 config:', BEST)
+def v2_fp(tr, va):
+    rows, labs, w = make_train_set(tr, y, chk, P, BEST)
+    return M.full_proba(M.fit(M.svm(), X[rows], labs, w), X[va], C)
+if RUN_CV:
+    RESULTS['V2'] = r = run_cv(v2_fp, train, classes, seeds=(0, 1), verbose=False, n_jobs=5)
+    print(f"V2 checked-CV wMAP@3 = {r['mean']:.4f} ± {r['std']:.4f}   (unweighted {r['unweighted']:.4f})")
+rows, labs, w = make_train_set(np.arange(len(y)), y, chk, P, BEST)
+p_v2 = M.full_proba(M.fit(M.svm(), X[rows], labs, w), Xt, C)
+write_submission(test.id, p_v2, classes, f'{OUT}/submission_v2.csv').head(3)

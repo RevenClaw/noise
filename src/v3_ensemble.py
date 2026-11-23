@@ -29,7 +29,12 @@ CFG = dict(BEST)
 def feature_sets(X, Xt):
     B = np.load(FEAT / "boaw512_train.npy")
     Bt = np.load(FEAT / "boaw512_test.npy")
-    return {"stats": (X, Xt), "boaw": (B, Bt)}
+    import pandas as pd
+    from src.data import load_meta
+    train, test, _ = load_meta()
+    E = np.nan_to_num(pd.read_pickle(FEAT / "train_extra.pkl").loc[train["id"]].values.astype(np.float32))
+    Et = np.nan_to_num(pd.read_pickle(FEAT / "test_extra.pkl").loc[test["id"]].values.astype(np.float32))
+    return {"stats": (X, Xt), "boaw": (B, Bt), "statsx": (np.hstack([X, E]), np.hstack([Xt, Et]))}
 
 
 BASE = {
@@ -41,6 +46,13 @@ BASE = {
     "xgb":      ("stats", lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5,
                                          colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3, "mode": None}),
     "svm_boaw": ("boaw", lambda: M.svm(C=10.0), 5, {}),
+    # extended features (stats + temporal extras), added after the extra-feature experiment
+    "lgbm_x":   ("statsx", lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2,
+                                         max_bin=63, num_leaves=15, min_child_samples=8), 1, {"w_chk": 3, "mode": None}),
+    "xgb_x":    ("statsx", lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5,
+                                         colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3, "mode": None}),
+    "svm_x":    ("statsx", lambda: M.svm(), 5, {}),
+    "logreg_x": ("statsx", lambda: M.logreg(C=0.05), 5, {}),
 }
 
 

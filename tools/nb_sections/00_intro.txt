@@ -1,0 +1,38 @@
+%% md
+# Listening Past the Noise: final submission notebook
+
+**Task.** Classify short everyday-sound recordings into 41 categories (`C01`–`C41`) and submit 3 ranked guesses per test clip (metric: MAP@3).
+**Catch.** Only 620 of the 5,604 training labels are *checked* (known correct). The other 4,984 are unchecked, and an unknown, class-dependent share of them is wrong. Every test label is checked.
+
+This notebook is the project report. It
+1. extracts hand-crafted audio features with `librosa`,
+2. trains the **three model versions** we submitted and writes one CSV per version,
+3. records the analyses that led from one version to the next, plus the strengths and limits of the best model.
+
+| Version | Idea | Checked-CV wMAP@3 | Public LB |
+|---|---|---|---|
+| **V1** baseline | MFCC mean/std (60 features) + LightGBM, all labels taken at face value | 0.734 | 0.737 |
+| **V2** noise-aware | 885 librosa features + RBF-SVM + per-row confidence weights from an unchecked-only noise detector | 0.830 | 0.805 |
+| **V3** ensemble | clip- and window-level GBMs + SVM + LogReg, geometric-mean ensemble, EM test-prior adaptation | see §6 | see §6 |
+
+**Rules compliance.** Only classical models from the allowed list (LightGBM, XGBoost, SVM, logistic regression, k-means, EM) and allowed libraries (numpy, pandas, scipy, scikit-learn, xgboost, lightgbm, librosa, soundfile, joblib, matplotlib, seaborn). No pre-trained models, no neural networks, no external data, no labelling by ear. Test audio is used only without labels: feature normalisation, and EM estimation of the class prior. The noisy-label methods used (sample weighting, cross-validated filtering, EM) are the ones the problem statement lists.
+
+%% code
+# ---- configuration ---------------------------------------------------------
+import os, sys, glob, time, warnings
+warnings.filterwarnings('ignore')
+ON_KAGGLE = os.path.exists('/kaggle/input')
+if ON_KAGGLE:
+    os.environ['PS4_DATA'] = os.path.dirname(sorted(glob.glob('/kaggle/input/**/train.csv', recursive=True))[0])
+    os.environ['PS4_FEAT'] = '/kaggle/working/features'
+    OUT = '/kaggle/working'
+else:  # local checkout of the repo: run from the repo root
+    if os.path.basename(os.getcwd()) == 'notebooks':
+        os.chdir('..')
+    OUT = 'submissions'
+os.makedirs(OUT, exist_ok=True)
+sys.path.insert(0, os.getcwd())
+# RUN_CV: full checked-only cross-validation of every model (about 1.5 h on a 16-thread laptop with a GPU).
+# The final fits that produce the three CSVs always run.
+RUN_CV = not ON_KAGGLE
+print('data:', os.environ.get('PS4_DATA', 'data/'), '| out:', OUT, '| RUN_CV =', RUN_CV)

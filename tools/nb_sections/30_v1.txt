@@ -1,0 +1,23 @@
+%% md
+## 3. V1: baseline
+
+MFCC mean and std (60 features) with a multiclass LightGBM. Every label is taken at face value: no weighting and no cleaning.
+
+%% code
+from src import models as M
+from src.v2_noise import setup, unchecked_oof, make_train_set
+from src.data import load_stats, baseline_cols
+train_, test_, classes_, X, Xt, y, chk = setup()          # base 885 features
+Xs, Xst = load_stats(train, test)
+v1_cols = baseline_cols(Xs.columns)
+X1, X1t = Xs[v1_cols].values, Xst[v1_cols].values
+v1_model = lambda: M.lgbm(n_estimators=400, learning_rate=0.05, num_leaves=31, min_child_samples=10,
+                          colsample_bytree=0.5, random_state=0)
+RESULTS = {}
+if RUN_CV:
+    r = run_cv(lambda tr, va: M.full_proba(M.fit(v1_model(), X1[tr], y[tr]), X1[va], C),
+               train, classes, seeds=(0, 1), verbose=False)
+    RESULTS['V1'] = r
+    print(f"V1 checked-CV wMAP@3 = {r['mean']:.4f} ± {r['std']:.4f}   (unweighted {r['unweighted']:.4f})")
+p_v1 = M.full_proba(M.fit(v1_model(), X1, y), X1t, C)
+write_submission(test.id, p_v1, classes, f'{OUT}/submission_v1.csv').head(3)
