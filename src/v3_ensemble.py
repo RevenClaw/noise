@@ -150,7 +150,7 @@ if __name__ == "__main__":
 V3_MEMBERS = ["lgbm_x", "xgb_x", "svm_x", "logreg_x", "win3_lgbm_x", "win3_xgb_x"]
 
 
-def submit_v3(names=V3_MEMBERS, tag="v3_final_geo6x_em", use_em=True):
+def submit_v3(names=V3_MEMBERS, tag="v3_final_geo6x_em", use_em=True, beta=1.0):
     """Equal-weight geometric mean (log-probability average) of the cached members,
     optionally followed by EM test-prior adaptation."""
     from src.prior_em import adjust, em_prior
@@ -161,7 +161,7 @@ def submit_v3(names=V3_MEMBERS, tag="v3_final_geo6x_em", use_em=True):
     if use_em:
         n = np.bincount(y, minlength=len(classes))
         pin = n / n.sum()
-        p = adjust(p, pin, em_prior(p, pin))
+        p = adjust(p, pin, em_prior(p, pin), beta)
     np.save(FEAT / f"{tag}_test_proba.npy", p)
     out = ROOT / "submissions" / f"{tag}.csv"
     write_submission(test["id"], p, classes, out)

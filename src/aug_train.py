@@ -57,6 +57,7 @@ WIN = {
     "win3_xgb_xhau": ("xgb", {}, None, 1.0, R1U),
     "win3_lgbm_xha3": ("lgbm", {}, None, 1.0, R123),
     "win3_xgb_xha3": ("xgb", {}, None, 1.0, R123),
+    "win3_xgb_xha3b": ("xgb", {"random_state": 1, "colsample_bytree": 0.3}, None, 1.0, R123),
 }
 
 
