@@ -28,6 +28,8 @@ TREE = {"w_chk": 3, "mode": None}
 _LGBM = lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2, max_bin=63,  # noqa: E731
                        num_leaves=15, min_child_samples=8)
 R12 = ("aug", "aug2")  # both augmentation rounds (6 + 8 copies per checked clip)
+R1U = ("aug", "augu")  # round 1 + 6 copies of each unchecked clip of the small classes
+R123 = ("aug", "aug2", "aug3")  # all three rounds: 24 copies per checked clip
 CLIP = {
     "lgbm_xha": (lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2, max_bin=63,
                                 num_leaves=15, min_child_samples=8), TREE, None, 1.0),
@@ -37,6 +39,12 @@ CLIP = {
     "logreg_xha": (lambda: M.logreg(C=0.05), dict(BEST), None, 1.0),
     "lgbm_xha2": (_LGBM, TREE, None, 1.0, R12),
     "lgbm_xha2h": (_LGBM, TREE, None, 0.5, R12),
+    "lgbm_xhau": (_LGBM, TREE, None, 1.0, R1U),
+    "lgbm_xha3": (_LGBM, TREE, None, 1.0, R123),
+    "xgb_xha3": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
+                                max_bin=64), TREE, None, 1.0, R123),
+    "svm_xha3": (lambda: M.svm(), dict(BEST), None, 1.0, R123),
+    "logreg_xha3": (lambda: M.logreg(C=0.05), dict(BEST), None, 1.0, R123),
     "xgb_xha2": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
                                 max_bin=64), TREE, None, 1.0, R12),
 }
@@ -46,6 +54,9 @@ WIN = {
     "win3_xgb_xha": ("xgb", {}, None, 1.0),
     "win3_lgbm_xha2": ("lgbm", {}, None, 1.0, R12),
     "win3_xgb_xha2": ("xgb", {}, None, 1.0, R12),
+    "win3_xgb_xhau": ("xgb", {}, None, 1.0, R1U),
+    "win3_lgbm_xha3": ("lgbm", {}, None, 1.0, R123),
+    "win3_xgb_xha3": ("xgb", {}, None, 1.0, R123),
 }
 
 
@@ -81,6 +92,13 @@ def load_aug_win(augs=None, prefixes=("aug",)):
     return src[keep], W["n_win"].values[keep], XW[keep]
 
 
+def _save_oof(name, r):
+    """Keep the CV predictions even if the final fit dies (e.g. out of memory)."""
+    if r is not None:
+        np.savez(FEAT / f"oof_{name}.npz", oof=r["oof"], mask=r["oof_mask"])
+        print(f"{name:14s} CV wMAP {r['mean']:.4f} ± {r['std']:.4f} unw {r['unweighted']:.4f}", flush=True)
+
+
 def _save(name, r, test_p, t):
     if r is None:
         np.savez(FEAT / f"v3_{name}.npz", test=test_p)
@@ -98,21 +116,23 @@ def run_clip(name, do_cv=True):
     P = unchecked_oof(X, y, chk, C)
     F, Ft = feature_sets(X, Xt)["statsxh"]
     asrc, FA = load_aug_clip(train, test, augs, *pre)
-    wa = cfg.get("w_chk", 1.0) * w_aug
 
     def train_set(tr):
         rows, labs, w = make_train_set(tr, y, chk, P, cfg)
         a = np.flatnonzero(np.isin(asrc, tr))
+        wsrc = np.zeros(len(y))
+        wsrc[rows] = w  # a copy inherits its source clip's training weight
         return (np.vstack([F[rows], FA[a]]), np.concatenate([labs, y[asrc[a]]]),
-                np.concatenate([w, np.full(len(a), wa)]))
+                np.concatenate([w, wsrc[asrc[a]] * w_aug]))
 
     def fp(tr, va):
         Xf, yf, wf = train_set(tr)
         return M.full_proba(M.fit(make(), Xf, yf, wf), F[va], C)
 
     t = time.time()
-    jobs = 5 if name.startswith(("svm", "logreg")) else 1
+    jobs = 3 if name.startswith(("svm", "logreg")) else 1
     r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=jobs) if do_cv else None
+    _save_oof(name, r)
     Xf, yf, wf = train_set(np.arange(len(y)))
     _save(name, r, M.full_proba(M.fit(make(), Xf, yf, wf), Ft, C), t)
     return r
@@ -131,7 +151,7 @@ def run_win(name, do_cv=True, wpow=1.0, w_chk=3.0):
         wi, wl, ww = window_set(tr, cfg, y, chk, P, gtr, nwin, wpow)
         a = np.flatnonzero(np.isin(asrc, tr))
         return (np.vstack([Xw[wi], XA[a]]), np.concatenate([wl, y[asrc[a]]]),
-                np.concatenate([ww, w_chk * w_aug / anw[a] ** wpow]))
+                np.concatenate([ww, np.where(chk[asrc[a]], w_chk, 1.0) * w_aug / anw[a] ** wpow]))
 
     def fp(tr, va):
         Xf, yf, wf = train_set(tr)
@@ -140,7 +160,8 @@ def run_win(name, do_cv=True, wpow=1.0, w_chk=3.0):
         return clip_mean(M.full_proba(m, Xw[vmask], C), gtr[vmask], len(y))[va]
 
     t = time.time()
-    r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=5 if kind == "lgbm" else 1) if do_cv else None
+    r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=3 if kind == "lgbm" else 1) if do_cv else None
+    _save_oof(name, r)
     Xf, yf, wf = train_set(np.arange(len(y)))
     m = M.fit(make_model(kind, **over), Xf, yf, wf)
     _save(name, r, clip_mean(M.full_proba(m, Xwt, C), gte, len(test)), t)

@@ -13,6 +13,7 @@ leaks into training.
 
     python -m src.augment                                   # round 1 -> features/aug_*
     python -m src.augment --prefix aug2 --augs <ROUND2>     # round 2 -> features/aug2_*
+    python -m src.augment --prefix augu --unchecked-small 130   # unchecked clips of small classes
 """
 from __future__ import annotations
 
@@ -78,19 +79,35 @@ AUGS = {
     "rev": lambda y, rng: _reverb(y, rng),
     "crop": lambda y, rng: _crop(y, rng),
 }
+AUGS.update({
+    # third round: finer pitch steps, combined stretch + shift, other EQ / room settings, a second crop
+    "ps+0.5n": lambda y, rng: _noise(librosa.effects.pitch_shift(y, sr=SR, n_steps=0.5), rng, 30),
+    "ps-0.5n": lambda y, rng: _noise(librosa.effects.pitch_shift(y, sr=SR, n_steps=-0.5), rng, 30),
+    "ps+1.5": lambda y, rng: librosa.effects.pitch_shift(y, sr=SR, n_steps=1.5),
+    "ps-1.5": lambda y, rng: librosa.effects.pitch_shift(y, sr=SR, n_steps=-1.5),
+    "ts0.9ps+1": lambda y, rng: librosa.effects.pitch_shift(librosa.effects.time_stretch(y, rate=0.9), sr=SR, n_steps=1),
+    "ts1.1ps-1": lambda y, rng: librosa.effects.pitch_shift(librosa.effects.time_stretch(y, rate=1.1), sr=SR, n_steps=-1),
+    "lp2kn": lambda y, rng: _noise(_filt(y, "lowpass", 2000), rng, 30),
+    "bprev": lambda y, rng: _reverb(_filt(_filt(y, "highpass", 150), "lowpass", 6000), rng, rt60=0.6, wet=0.25),
+    "crop2": lambda y, rng: _crop(y, rng),
+    "ts1.3": lambda y, rng: librosa.effects.time_stretch(y, rate=1.3),
+})
 ROUND1 = ["ps+2", "ps-2", "ts0.85n", "ts1.2n", "ps+1n", "ps-1n"]
 ROUND2 = ["ps+3", "ps-3", "ts0.75", "ts1.4n", "lp4k", "hp300n", "rev", "crop"]
+ROUND3 = ["ps+0.5n", "ps-0.5n", "ps+1.5", "ps-1.5", "ts0.9ps+1", "ts1.1ps-1", "lp2kn", "bprev", "crop2", "ts1.3"]
 
 
 def one(path, src, names, seed=0):
     y0, _, _ = load(path)
     out = []
     for k, name in enumerate(names):
-        rng = np.random.default_rng(seed * 100003 + src * 17 + k)
+        rng = np.random.default_rng(seed * 100003 + src * 17 + k + 31 * (name in ("crop2",)))
         y = AUGS[name](y0, rng).astype(np.float32)
         dur = len(y) / SR
         base, _ = features_from_array(y, dur)
-        clip = dict(base=base, extra=extra_from_array(y), harm=harm_from_array(y))
+        # (feature names, float32 values) per block - far smaller than dicts when sent back to the parent
+        clip = {b: (tuple(d), np.fromiter(d.values(), np.float32, len(d)))
+                for b, d in (("base", base), ("extra", extra_from_array(y)), ("harm", harm_from_array(y)))}
         wins = []
         segs = segments(y, 3.0, 1.5, 10)
         for w, seg in enumerate(segs):
@@ -100,7 +117,9 @@ def one(path, src, names, seed=0):
             f["n_win"] = len(segs)
             f.update({f"h_{c}": v for c, v in harm_from_array(seg).items()})
             wins.append(f)
-        out.append((src, name, clip, wins))
+        # compact float32 table per augmented clip: python dicts of ~1,500 floats per window
+        # would need ~10x more memory in the parent process
+        out.append((src, name, clip, pd.DataFrame(wins).astype(np.float32)))
     return out
 
 
@@ -109,9 +128,15 @@ def main():
     ap.add_argument("--augs", nargs="+", default=ROUND1)
     ap.add_argument("--prefix", default="aug", help="output file prefix (aug = round 1, aug2 = round 2)")
     ap.add_argument("--jobs", type=int, default=N_JOBS)
+    ap.add_argument("--unchecked-small", type=int, default=0,
+                    help="instead of checked clips, augment the unchecked clips of classes with < N clips in total")
     a = ap.parse_args()
     train, _, _ = load_meta()
     src = np.flatnonzero(train["checked"].values == 1)
+    if a.unchecked_small:
+        size = train["label"].map(train["label"].value_counts()).values
+        src = np.flatnonzero((train["checked"].values == 0) & (size < a.unchecked_small))
+        print("unchecked clips to augment:", len(src), flush=True)
     res = Parallel(n_jobs=a.jobs, verbose=2)(
         delayed(one)(audio_dir("train") / f"{train['id'].iat[i]}.wav", int(i), a.augs) for i in src)
     res = [r for rr in res for r in rr]
@@ -119,9 +144,12 @@ def main():
     meta = pd.DataFrame({"id": ids, "src": [s for s, *_ in res], "aug": [n for _, n, _, _ in res]})
     meta.to_csv(FEAT / f"{a.prefix}_meta.csv", index=False)
     for block in ("base", "extra", "harm"):
-        df = pd.DataFrame([c[block] for _, _, c, _ in res], index=pd.Index(ids, name="id"))
+        keys = res[0][2][block][0]
+        rows = [v if k == keys else pd.Series(v, index=k).reindex(keys).values
+                for k, v in (c[block] for _, _, c, _ in res)]
+        df = pd.DataFrame(np.vstack(rows), index=pd.Index(ids, name="id"), columns=list(keys))
         df.to_pickle(FEAT / f"{a.prefix}_{'stats' if block == 'base' else block}.pkl")
-    W = pd.DataFrame([dict(w, id=i) for i, (_, _, _, ws) in zip(ids, res) for w in ws])
+    W = pd.concat([ws.assign(id=i) for i, (_, _, _, ws) in zip(ids, res)], ignore_index=True)
     ref = pd.read_pickle(FEAT / "train_win3xh.pkl").columns
     W = W.reindex(columns=ref)
     W.to_pickle(FEAT / f"{a.prefix}_win3xh.pkl")
