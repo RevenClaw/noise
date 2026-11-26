@@ -34,7 +34,12 @@ def feature_sets(X, Xt):
     train, test, _ = load_meta()
     E = np.nan_to_num(pd.read_pickle(FEAT / "train_extra.pkl").loc[train["id"]].values.astype(np.float32))
     Et = np.nan_to_num(pd.read_pickle(FEAT / "test_extra.pkl").loc[test["id"]].values.astype(np.float32))
-    return {"stats": (X, Xt), "boaw": (B, Bt), "statsx": (np.hstack([X, E]), np.hstack([Xt, Et]))}
+    sets = {"stats": (X, Xt), "boaw": (B, Bt), "statsx": (np.hstack([X, E]), np.hstack([Xt, Et]))}
+    if (FEAT / "train_harm.pkl").exists():  # pitch / harmonic block (src/features_harm.py)
+        H = np.nan_to_num(pd.read_pickle(FEAT / "train_harm.pkl").loc[train["id"]].values.astype(np.float32))
+        Ht = np.nan_to_num(pd.read_pickle(FEAT / "test_harm.pkl").loc[test["id"]].values.astype(np.float32))
+        sets["statsxh"] = (np.hstack([X, E, H]), np.hstack([Xt, Et, Ht]))
+    return sets
 
 
 BASE = {
@@ -53,6 +58,13 @@ BASE = {
                                          colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3, "mode": None}),
     "svm_x":    ("statsx", lambda: M.svm(), 5, {}),
     "logreg_x": ("statsx", lambda: M.logreg(C=0.05), 5, {}),
+    # + pitch / harmonic features
+    "lgbm_xh":  ("statsxh", lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2,
+                                          max_bin=63, num_leaves=15, min_child_samples=8), 1, {"w_chk": 3, "mode": None}),
+    "xgb_xh":   ("statsxh", lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5,
+                                          colsample_bytree=0.2, max_bin=64), 1, {"w_chk": 3, "mode": None}),
+    "svm_xh":   ("statsxh", lambda: M.svm(), 5, {}),
+    "logreg_xh": ("statsxh", lambda: M.logreg(C=0.05), 5, {}),
 }
 
 

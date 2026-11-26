@@ -22,17 +22,20 @@ from src.features_extra import extra_from_array
 warnings.filterwarnings("ignore")
 
 
-def clip_windows(path, win: float, hop: float, max_windows: int = 10):
-    y, _, dur = load(path)
+def segments(y, win: float, hop: float, max_windows: int = 10):
+    """Cut a signal into the fixed-length windows used everywhere (same rule for every feature block)."""
     W, H = int(win * SR), int(hop * SR)
     if len(y) <= W * 1.25:
-        starts = [0]
-        segs = [y]
-    else:
-        starts = list(range(0, len(y) - W + 1, H))
-        if len(starts) > max_windows:  # cap very long clips, spread evenly
-            starts = list(np.linspace(0, len(y) - W, max_windows).astype(int))
-        segs = [y[s : s + W] for s in starts]
+        return [y]
+    starts = list(range(0, len(y) - W + 1, H))
+    if len(starts) > max_windows:  # cap very long clips, spread evenly
+        starts = list(np.linspace(0, len(y) - W, max_windows).astype(int))
+    return [y[s : s + W] for s in starts]
+
+
+def clip_windows(path, win: float, hop: float, max_windows: int = 10):
+    y, _, dur = load(path)
+    segs = segments(y, win, hop, max_windows)
     rows = []
     for k, seg in enumerate(segs):
         f, _ = features_from_array(seg, dur)

@@ -57,12 +57,13 @@ def window_set(tr_clips, cfg, y, chk, P, gtr, nwin, wpow):
     return np.concatenate(win_idx), np.concatenate(win_lab), np.concatenate(win_w)
 
 
-def make_model(kind):
+def make_model(kind, **over):
     if kind == "lgbm":
-        return M.lgbm(n_estimators=500, learning_rate=0.05, colsample_bytree=0.2, max_bin=63,
-                      num_leaves=15, min_child_samples=15, n_jobs=3)
+        return M.lgbm(**{**dict(n_estimators=500, learning_rate=0.05, colsample_bytree=0.2, max_bin=63,
+                                num_leaves=15, min_child_samples=15, n_jobs=3), **over})
     if kind == "xgb":
-        return M.xgbc(n_estimators=500, learning_rate=0.08, max_depth=5, colsample_bytree=0.2, max_bin=64)
+        return M.xgbc(**{**dict(n_estimators=500, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
+                                max_bin=64), **over})
     raise ValueError(kind)
 
 
@@ -75,12 +76,17 @@ def main():
     ap.add_argument("--model", default="lgbm")
     ap.add_argument("--no-cv", action="store_true", help="skip CV, only fit on all data and predict test")
     ap.add_argument("--extra", action="store_true", help="windows file includes extra features (train_win3x.pkl)")
+    ap.add_argument("--feat", default=None, help="window feature file suffix, e.g. 3xh -> train_win3xh.pkl")
+    ap.add_argument("--params", default="{}", help="JSON overrides for the model factory")
+    ap.add_argument("--name", default=None, help="cache name (default win<win>_<model>[_x])")
     a = ap.parse_args()
+    import json
+    over = json.loads(a.params)
 
     train, test, classes, X, Xt, y, chk = setup()
     C = len(classes)
     P = unchecked_oof(X, y, chk, C)
-    Xw, gtr, nwin, Xwt, gte = load_windows(f"{a.win:g}x" if a.extra else a.win, train, test)
+    Xw, gtr, nwin, Xwt, gte = load_windows(a.feat or (f"{a.win:g}x" if a.extra else a.win), train, test)
     print(f"windows: train {len(Xw)}, test {len(Xwt)}")
     cfg = dict(w_chk=a.w_chk)
     jobs = 5 if a.model == "lgbm" else 1
@@ -90,7 +96,7 @@ def main():
 
         def fp(tr, va):
             wi, wl, ww = window_set(tr, cfg, y, chk, P, gtr, nwin, wpow)
-            m = M.fit(make_model(a.model), Xw[wi], wl, ww)
+            m = M.fit(make_model(a.model, **over), Xw[wi], wl, ww)
             vmask = np.isin(gtr, va)
             Pw = M.full_proba(m, Xw[vmask], C)
             Pc = clip_mean(Pw, gtr[vmask], len(y))
@@ -99,14 +105,14 @@ def main():
         r = None
         if not a.no_cv:
             r = run_cv(fp, train, classes, seeds=(0, 1), verbose=False, n_jobs=jobs)
-            print(f"win{a.win:g} {a.model} wpow={wpow} w_chk={a.w_chk}: wMAP {r['mean']:.4f} ± {r['std']:.4f} "
+            print(f"win{a.win:g} {a.model} {a.feat or ''} {over} wpow={wpow} w_chk={a.w_chk}: wMAP {r['mean']:.4f} ± {r['std']:.4f} "
                   f"unw {r['unweighted']:.4f}  {time.time()-t:.0f}s", flush=True)
 
         if a.mode == "base":
             wi, wl, ww = window_set(np.arange(len(y)), cfg, y, chk, P, gtr, nwin, wpow)
-            m = M.fit(make_model(a.model), Xw[wi], wl, ww)
+            m = M.fit(make_model(a.model, **over), Xw[wi], wl, ww)
             test_p = clip_mean(M.full_proba(m, Xwt, C), gte, len(test))
-            name = f"win{a.win:g}_{a.model}" + ("_x" if a.extra else "")
+            name = a.name or (f"win{a.win:g}_{a.model}" + ("_x" if a.extra else ""))
             if r is None:
                 np.savez(FEAT / f"v3_{name}.npz", test=test_p)
             else:
