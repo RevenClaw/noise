@@ -44,7 +44,7 @@ $$q_i(c) \propto p_i(c)\,\frac{\pi_c}{\pi^{train}_c}, \qquad \pi_c \leftarrow \f
 | LogReg | 0.841 | 0.851 (0.788) |
 | XGBoost (3 s windows) | 0.865 (0.800) | 0.876 (0.816) |
 
-10. **Augmenting the clean clips is the largest single gain.** Every checked clip gets label-preserving copies (§2). A copy enters a CV training fold only when its source clip is in that fold, and copies inherit their source's weight (×3 for the trees). Held-out clips never have copies in training, so this is leak-free.
+10. **Augmenting the clean clips is the largest single gain.** (Tables in this section come from the development runs: mean over 2 seeds × 5 folds. The end-to-end run below reproduces them within ±0.003; run-to-run variation comes from multithreaded floating-point arithmetic.) Every checked clip gets label-preserving copies (§2). A copy enters a CV training fold only when its source clip is in that fold, and copies inherit their source's weight (×3 for the trees). Held-out clips never have copies in training, so this is leak-free.
 
 | copies per checked clip | 0 | 6 | 14 | **24** | 36 |
 |---|---|---|---|---|---|
@@ -59,15 +59,15 @@ $$q_i(c) \propto p_i(c)\,\frac{\pi_c}{\pi^{train}_c}, \qquad \pi_c \leftarrow \f
 
 | β | no shift (prior-weighted) | train → balanced shift (unweighted) |
 |---|---|---|
-| 0 (no EM) | 0.909 | 0.873 |
-| 0.25 | 0.908 | 0.884 |
-| **0.5** | 0.902 | **0.888** |
-| 0.75 | 0.896 | 0.885 |
-| 1 (full EM) | 0.889 | 0.875 |
+| 0 (no EM) | 0.910 | 0.874 |
+| 0.25 | 0.908 | 0.883 |
+| **0.5** | 0.900 | **0.885** |
+| 0.75 | 0.897 | 0.885 |
+| 1 (full EM) | 0.892 | 0.877 |
 
-   EM recovers the shifted prior well (r = 0.96 with the true checked prior), but full-strength adjustment overshoots in both cases. β = 0.5 is the best compromise. A paired public-LB check on the same model confirms it: β = 0.5 scored **0.886** and β = 1 scored 0.874 (submissions 7 and 8).
-12. **Final V3 members:** LightGBM and XGBoost on clip features, XGBoost on 3 s windows and LogReg (all with 24 copies), plus the RBF-SVM (6 copies). The prediction is the equal-weight geometric mean of the five, followed by EM prior adaptation with β = 0.5. The SVM and LogReg are weaker alone but make different errors: their correctness correlates 0.58–0.67 with the trees', while the trees correlate 0.76–0.83 with each other.
-13. **Tried and not adopted (second stage):** deeper or longer XGBoost (0.863 vs 0.865); a second window XGBoost with another seed (+0.0006, noise); 36 augmented copies; LDA projection + kNN over the clean clips (0.768 alone, lowers the ensemble at every blend weight); nearest-neighbour look-up of near-duplicate clips (the ensemble already gets 95% of those right); ExtraTrees and test-time augmentation (see the experiment log in `SUBMISSIONS.md` / README).
+   (Numbers from the run below.) EM recovers the shifted prior well (r = 0.96 with the true checked prior), but full-strength adjustment overshoots in both cases. β = 0.5 is the best compromise: as good as 0.75 under a shift and better when there is none. A paired public-LB check on the same model confirms it: β = 0.5 scored **0.886** and β = 1 scored 0.874 (submissions 7 and 8).
+12. **Final V3 members:** LightGBM and XGBoost on clip features, XGBoost on 3 s windows and LogReg (all with 24 copies), plus the RBF-SVM (6 copies). The prediction is the equal-weight geometric mean of the five, followed by EM prior adaptation with β = 0.5. The SVM and LogReg are weaker alone but make different errors: their correctness correlates 0.58–0.66 with the trees', while the trees correlate 0.74–0.84 with each other (table below).
+13. **Tried and not adopted (second stage):** deeper or longer XGBoost (0.863 vs 0.865); a second window XGBoost with another seed (+0.0006, noise); 36 augmented copies; LDA projection + kNN over the clean clips (0.768 alone, lowers the ensemble at every blend weight); nearest-neighbour look-up of near-duplicate clips (the ensemble already gets 95% of those right); ExtraTrees (0.802 alone; its flat probabilities spoil the EM step: 0.874 vs 0.888 after EM). **Test-time augmentation hurts** (XGBoost: 0.891 → 0.849 when averaging over 6 augmented copies of each held-out clip). Only checked clips have augmented copies in training, so the models learn that "augmented-sounding" audio belongs to the checked-heavy classes, and augmenting a test clip pulls it toward them. Augmentation therefore stays a training-only tool.
 
 %% code
 from src.prior_em import em_prior, adjust
