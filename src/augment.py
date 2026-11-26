@@ -92,8 +92,25 @@ AUGS.update({
     "crop2": lambda y, rng: _crop(y, rng),
     "ts1.3": lambda y, rng: librosa.effects.time_stretch(y, rate=1.3),
 })
+AUGS.update({
+    # fourth round
+    "ps+2.5n": lambda y, rng: _noise(librosa.effects.pitch_shift(y, sr=SR, n_steps=2.5), rng, 30),
+    "ps-2.5n": lambda y, rng: _noise(librosa.effects.pitch_shift(y, sr=SR, n_steps=-2.5), rng, 30),
+    "ps+0.75": lambda y, rng: librosa.effects.pitch_shift(y, sr=SR, n_steps=0.75),
+    "ps-0.75": lambda y, rng: librosa.effects.pitch_shift(y, sr=SR, n_steps=-0.75),
+    "ts0.8n": lambda y, rng: _noise(librosa.effects.time_stretch(y, rate=0.8), rng, 25),
+    "ts1.15": lambda y, rng: librosa.effects.time_stretch(y, rate=1.15),
+    "lp3k": lambda y, rng: _filt(y, "lowpass", 3000),
+    "hp500n": lambda y, rng: _noise(_filt(y, "highpass", 500), rng, 30),
+    "rev2": lambda y, rng: _reverb(y, rng, rt60=0.2, wet=0.4),
+    "ps+1rev": lambda y, rng: _reverb(librosa.effects.pitch_shift(y, sr=SR, n_steps=1), rng, rt60=0.4, wet=0.25),
+    "crop3": lambda y, rng: _crop(y, rng),
+    "ts0.9n": lambda y, rng: _noise(librosa.effects.time_stretch(y, rate=0.9), rng, 20),
+})
 ROUND1 = ["ps+2", "ps-2", "ts0.85n", "ts1.2n", "ps+1n", "ps-1n"]
 ROUND2 = ["ps+3", "ps-3", "ts0.75", "ts1.4n", "lp4k", "hp300n", "rev", "crop"]
+ROUND4 = ["ps+2.5n", "ps-2.5n", "ps+0.75", "ps-0.75", "ts0.8n", "ts1.15", "lp3k", "hp500n", "rev2", "ps+1rev",
+          "crop3", "ts0.9n"]
 ROUND3 = ["ps+0.5n", "ps-0.5n", "ps+1.5", "ps-1.5", "ts0.9ps+1", "ts1.1ps-1", "lp2kn", "bprev", "crop2", "ts1.3"]
 
 
@@ -101,7 +118,7 @@ def one(path, src, names, seed=0):
     y0, _, _ = load(path)
     out = []
     for k, name in enumerate(names):
-        rng = np.random.default_rng(seed * 100003 + src * 17 + k + 31 * (name in ("crop2",)))
+        rng = np.random.default_rng(seed * 100003 + src * 17 + k + 31 * (name in ("crop2",)) + 57 * (name in ("crop3",)))
         y = AUGS[name](y0, rng).astype(np.float32)
         dur = len(y) / SR
         base, _ = features_from_array(y, dur)
@@ -125,12 +142,14 @@ def one(path, src, names, seed=0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--augs", nargs="+", default=ROUND1)
+    ap.add_argument("--augs", nargs="+", default=ROUND1, help="transform names, or round1..round4")
     ap.add_argument("--prefix", default="aug", help="output file prefix (aug = round 1, aug2 = round 2)")
     ap.add_argument("--jobs", type=int, default=N_JOBS)
     ap.add_argument("--unchecked-small", type=int, default=0,
                     help="instead of checked clips, augment the unchecked clips of classes with < N clips in total")
     a = ap.parse_args()
+    rounds = {"round1": ROUND1, "round2": ROUND2, "round3": ROUND3, "round4": ROUND4}
+    a.augs = [t for n in a.augs for t in rounds.get(n, [n])]
     train, _, _ = load_meta()
     src = np.flatnonzero(train["checked"].values == 1)
     if a.unchecked_small:

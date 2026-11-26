@@ -30,6 +30,7 @@ _LGBM = lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.
 R12 = ("aug", "aug2")  # both augmentation rounds (6 + 8 copies per checked clip)
 R1U = ("aug", "augu")  # round 1 + 6 copies of each unchecked clip of the small classes
 R123 = ("aug", "aug2", "aug3")  # all three rounds: 24 copies per checked clip
+R1234 = ("aug", "aug2", "aug3", "aug4")  # four rounds: 36 copies per checked clip
 CLIP = {
     "lgbm_xha": (lambda: M.lgbm(n_estimators=400, learning_rate=0.05, colsample_bytree=0.2, max_bin=63,
                                 num_leaves=15, min_child_samples=8), TREE, None, 1.0),
@@ -45,6 +46,10 @@ CLIP = {
                                 max_bin=64), TREE, None, 1.0, R123),
     "svm_xha3": (lambda: M.svm(), dict(BEST), None, 1.0, R123),
     "logreg_xha3": (lambda: M.logreg(C=0.05), dict(BEST), None, 1.0, R123),
+    "lgbm_xha4": (_LGBM, TREE, None, 1.0, R1234),
+    "xgb_xha4": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
+                                max_bin=64), TREE, None, 1.0, R1234),
+    "logreg_xha4": (lambda: M.logreg(C=0.05), dict(BEST), None, 1.0, R1234),
     "xgb_xha2": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
                                 max_bin=64), TREE, None, 1.0, R12),
 }
@@ -57,6 +62,7 @@ WIN = {
     "win3_xgb_xhau": ("xgb", {}, None, 1.0, R1U),
     "win3_lgbm_xha3": ("lgbm", {}, None, 1.0, R123),
     "win3_xgb_xha3": ("xgb", {}, None, 1.0, R123),
+    "win3_xgb_xha4": ("xgb", {}, None, 1.0, R1234),
     "win3_xgb_xha3b": ("xgb", {"random_state": 1, "colsample_bytree": 0.3}, None, 1.0, R123),
 }
 

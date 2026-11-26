@@ -6,10 +6,17 @@ All clips are 22.05 kHz mono. For each clip we normalise the peak, trim leading 
 * **Base set (885 features, `src/features.py`):** 30 MFCCs + Δ + ΔΔ, 64-band log-mel, spectral centroid, bandwidth, roll-off, flatness, ZCR and RMS, 7-band spectral contrast, chroma and onset strength. Each is summarised over time by mean, std, min, max, 10/50/90th percentiles, skewness and kurtosis. We also add duration, trimmed duration, silence ratio, onset rate and onset periodicity.
 * **Temporal extras (461 features, `src/features_extra.py`):** log-mel percentiles, max and skew per band; *modulation* per band (mean |Δ| and std of Δ, i.e. how fast each band changes); spectral flux; and envelope shape (position of the RMS peak, attack and decay slopes, number of energy bursts, time above −6/−12/−20/−30 dB).
 * **Windows (`src/windows.py`):** 3 s windows with a 1.5 s hop (at most 10 per clip). Each window gets the same features, and a clip's prediction is the mean over its windows. Test clips are short, so this brings the training rows closer to what test looks like.
+* **Pitch and harmonic structure (139 features, `src/features_harm.py`, added for the final V3):** the sets above describe the spectral envelope and how it moves, but nothing about *periodicity*, and many of our confusions are between pitched sources. Per frame we take the normalised autocorrelation peak (with Boersma's window correction) as a pitch-strength measure and its lag as f0. From these we derive voiced fractions, f0 statistics and f0 stability. Over the voiced frames we measure the level of harmonics 1–10 relative to the strongest one. That is a pitch-independent description of timbre, from which we also get the odd/even harmonic ratio, tristimulus, harmonic slope and the share of energy on the harmonics. Further: harmonic/percussive separation (HPSS: energy ratio, MFCCs and centroid of each part), per-frame spectral entropy, slope, skewness, kurtosis and crest, and tonnetz.
+* **Augmented copies of the checked clips (`src/augment.py`, final V3):** each of the 620 clean clips gets 24 label-preserving transforms in three rounds: pitch shifts of ±0.5–3 semitones, time stretches of 0.75–1.4×, low-/high-/band-pass filtering, a synthetic room reverb (exponentially decaying random noise as impulse response), light white noise, combined stretch + shift, and random 1–4 s crops of long clips. Every copy goes through exactly the same feature code (clip level and 3 s windows). These are transformed versions of our own training audio, not external data.
 
 %% code
 t = time.time()
 !{sys.executable} -m src.features
 !{sys.executable} -m src.features_extra
 !{sys.executable} -m src.windows --win 3 --hop 1.5
+!{sys.executable} -m src.features_harm --win 3 --hop 1.5
+# augmented copies of the checked clips (rounds of 6 + 8 + 10 transforms, see src/augment.py)
+!{sys.executable} -m src.augment --prefix aug --augs round1
+!{sys.executable} -m src.augment --prefix aug2 --augs round2
+!{sys.executable} -m src.augment --prefix aug3 --augs round3
 print(f'feature extraction: {time.time() - t:.0f}s')

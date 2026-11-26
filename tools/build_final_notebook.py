@@ -13,8 +13,8 @@ from pathlib import Path
 import nbformat as nbf
 
 ROOT = Path(__file__).resolve().parents[1]
-MODULES = ["data", "features", "features_extra", "windows", "cv", "models", "noise",
-           "v2_noise", "prior_em", "v3_ensemble", "win_model"]
+MODULES = ["data", "features", "features_extra", "windows", "features_harm", "augment", "cv", "models", "noise",
+           "v2_noise", "prior_em", "v3_ensemble", "win_model", "aug_train"]
 MODULES_AFTER = "00_"  # module cells are inserted after the section files starting with this prefix
 
 

@@ -27,14 +27,14 @@ CFG = dict(BEST)
 
 
 def feature_sets(X, Xt):
-    B = np.load(FEAT / "boaw512_train.npy")
-    Bt = np.load(FEAT / "boaw512_test.npy")
     import pandas as pd
     from src.data import load_meta
     train, test, _ = load_meta()
     E = np.nan_to_num(pd.read_pickle(FEAT / "train_extra.pkl").loc[train["id"]].values.astype(np.float32))
     Et = np.nan_to_num(pd.read_pickle(FEAT / "test_extra.pkl").loc[test["id"]].values.astype(np.float32))
-    sets = {"stats": (X, Xt), "boaw": (B, Bt), "statsx": (np.hstack([X, E]), np.hstack([Xt, Et]))}
+    sets = {"stats": (X, Xt), "statsx": (np.hstack([X, E]), np.hstack([Xt, Et]))}
+    if (FEAT / "boaw512_train.npy").exists():  # bag-of-audio-words experiment (src/vocab.py), not in the final model
+        sets["boaw"] = (np.load(FEAT / "boaw512_train.npy"), np.load(FEAT / "boaw512_test.npy"))
     if (FEAT / "train_harm.pkl").exists():  # pitch / harmonic block (src/features_harm.py)
         H = np.nan_to_num(pd.read_pickle(FEAT / "train_harm.pkl").loc[train["id"]].values.astype(np.float32))
         Ht = np.nan_to_num(pd.read_pickle(FEAT / "test_harm.pkl").loc[test["id"]].values.astype(np.float32))
