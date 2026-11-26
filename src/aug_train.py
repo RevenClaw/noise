@@ -19,6 +19,9 @@ from src.cv import run_cv
 from src.data import FEAT, load_stats
 from src.v2_noise import BEST, make_train_set, setup, unchecked_oof
 from src.v3_ensemble import feature_sets
+from sklearn.ensemble import ExtraTreesClassifier
+
+from src.extra_members import LdaKnn
 from src.win_model import clip_mean, load_windows, make_model, window_set
 
 SEEDS = (0, 1)
@@ -50,6 +53,10 @@ CLIP = {
     "xgb_xha4": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
                                 max_bin=64), TREE, None, 1.0, R1234),
     "logreg_xha4": (lambda: M.logreg(C=0.05), dict(BEST), None, 1.0, R1234),
+    # other model families for ensemble diversity (src/extra_members.py)
+    "et_xha3": (lambda: ExtraTreesClassifier(n_estimators=500, max_features="sqrt", min_samples_leaf=1,
+                                             n_jobs=10, random_state=0), TREE, None, 1.0, R123),
+    "ldaknn_xha3": (lambda: LdaKnn(n_components=40, k=10), TREE, None, 1.0, R123),
     "xgb_xha2": (lambda: M.xgbc(n_estimators=400, learning_rate=0.08, max_depth=5, colsample_bytree=0.2,
                                 max_bin=64), TREE, None, 1.0, R12),
 }

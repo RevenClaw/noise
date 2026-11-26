@@ -13,9 +13,9 @@ This notebook is the project report. It
 |---|---|---|---|
 | **V1** baseline | MFCC mean/std (60 features) + LightGBM, all labels taken at face value | 0.730–0.734 | 0.737 |
 | **V2** noise-aware | 885 librosa features + RBF-SVM + per-row confidence weights from an unchecked-only noise detector | 0.830 | 0.805 |
-| **V3** ensemble | clip- and window-level GBMs + SVM + LogReg on 1,346 features, geometric-mean ensemble, EM test-prior adaptation | 0.881 | 0.857 (0.860 for the base-feature variant) |
+| **V3** ensemble | clip- and window-level GBMs + SVM + LogReg on 1,485 features (spectral, temporal, pitch/harmonic), 24 augmented copies of every clean clip, geometric-mean ensemble, damped EM test-prior adaptation | 0.909 | 0.886 |
 
-**Rules compliance.** Only classical models from the allowed list (LightGBM, XGBoost, SVM, logistic regression, k-means, EM) and allowed libraries (numpy, pandas, scipy, scikit-learn, xgboost, lightgbm, librosa, soundfile, joblib, matplotlib, seaborn). No pre-trained models, no neural networks, no external data, no labelling by ear. Test audio is used only without labels: feature normalisation, and EM estimation of the class prior. The noisy-label methods used (sample weighting, cross-validated filtering, EM) are the ones the problem statement lists.
+**Rules compliance.** Only classical models from the allowed list (LightGBM, XGBoost, SVM, logistic regression, k-means, EM) and allowed libraries (numpy, pandas, scipy, scikit-learn, xgboost, lightgbm, librosa, soundfile, joblib, matplotlib, seaborn). No pre-trained models, no neural networks, no external data, no labelling by ear. Test audio is used only without labels: feature normalisation, and EM estimation of the class prior. Data augmentation creates transformed copies of our own *training* clips (pitch shift, time stretch, filtering, a synthetic reverb made from decaying random noise, added white noise, crops); no outside audio or impulse responses are involved. The noisy-label methods used (sample weighting, cross-validated filtering, EM) are the ones the problem statement lists.
 
 %% code
 # ---- configuration ---------------------------------------------------------
@@ -33,7 +33,8 @@ else:  # local checkout of the repo: run from the repo root
     OUT = 'submissions'
 os.makedirs(OUT, exist_ok=True)
 sys.path.insert(0, os.getcwd())
-# RUN_CV: full checked-only cross-validation of every model (about 1.5 h on a 16-thread laptop with a GPU).
+# RUN_CV: full checked-only cross-validation of every model (about 3-4 h on a 16-thread laptop with a GPU;
+# feature extraction incl. augmentation adds about 45 min).
 # The final fits that produce the three CSVs always run.
 RUN_CV = not ON_KAGGLE
 print('data:', os.environ.get('PS4_DATA', 'data/'), '| out:', OUT, '| RUN_CV =', RUN_CV)

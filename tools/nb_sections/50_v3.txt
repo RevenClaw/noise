@@ -1,7 +1,7 @@
 %% md
-## 5. V3: ensemble + window-level training + test-prior adaptation
+## 5. V3: ensemble, pitch features, augmented clean clips, test-prior adaptation
 
-### 5.1 Analyses that shaped V3
+### 5.1 First stage: ensemble + windows + EM (submissions 3–5)
 1. **Gradient boosting beats the SVM once trained properly.** With checked rows weighted ×3, LightGBM and XGBoost reach about 0.857 on the base features, against 0.830 for the SVM.
 2. **The trees need different noise handling than the SVM.** LightGBM ablation (wMAP@3, 2 seeds × 5 folds):
 
@@ -24,24 +24,61 @@
 | 6 members on base features (submission 3/4) | 0.876 | 0.825 |
 | trees only, extended features | 0.873 | 0.827 |
 | all 12 members (base + extended) | 0.880 | 0.831 |
-| **6 members on extended features (final V3)** | **0.881** | **0.838** |
+| **6 members on extended features (submission 5)** | **0.881** | **0.838** |
 
    SVM and LogReg are weaker alone, but dropping them hurts the ensemble because they add diversity the trees lack.
 6. **Test-prior shift.** The predicted test class distribution is clearly flatter than the training class sizes. Large classes such as C21 and C04 get roughly half their training share, while C05, C11 and C28 get 2–4×. We adapt the posteriors with **EM prior estimation** (Saerens, Latinne & Decaestecker, 2002), a classical EM over the unknown test prior $\pi$:
 $$q_i(c) \propto p_i(c)\,\frac{\pi_c}{\pi^{train}_c}, \qquad \pi_c \leftarrow \frac1N\sum_i q_i(c).$$
    We validated it offline under a *known* shift: training prior → the balanced checked set. EM recovers the checked prior (r = 0.88) and lifts the ensemble's unweighted MAP@3 from 0.800 to 0.825 (knowing the true prior would give 0.864). On the public LB it raised V3 from 0.851 to **0.860**.
-7. **Tried and not adopted:** self-training with pseudo-labelled test clips (0.854–0.859 against 0.857, within noise); bag-of-audio-words histograms from a 512-word k-means codebook (0.69 alone, no gain when concatenated or blended); SVM/LogReg soft labels.
+7. **Tried and not adopted (first stage):** self-training with pseudo-labelled test clips (0.854–0.859 against 0.857, within noise); bag-of-audio-words histograms from a 512-word k-means codebook (0.69 alone, no gain when concatenated or blended); SVM/LogReg soft labels.
+
+### 5.2 Second stage: fixing what the first-stage V3 still got wrong (submissions 6–8)
+8. **Error analysis of the first-stage V3.** The weakest classes were the small ones whose data is almost entirely checked (C03: 40 of 42 clips, C39: 40 of 48; top-1 ≈ 0.33). In each CV fold the model sees only about 32 examples of these classes, and there are no unchecked rows to make up for it. Many remaining confusions were between pitched sources. The feature set described the spectral envelope and its dynamics, but had nothing about pitch or harmonic structure.
+9. **Pitch and harmonic features (§2, +139 features)** lift every member. Checked-CV wMAP@3 (2 seeds × 5 folds; unweighted in brackets):
+
+| member | extended features | + pitch / harmonic |
+|---|---|---|
+| LightGBM (clip) | 0.864 | 0.872 (0.788) |
+| XGBoost (clip) | 0.863 (0.784) | 0.872 (0.802) |
+| SVM | 0.844 | 0.847 (0.787) |
+| LogReg | 0.841 | 0.851 (0.788) |
+| XGBoost (3 s windows) | 0.865 (0.800) | 0.876 (0.816) |
+
+10. **Augmenting the clean clips is the largest single gain.** Every checked clip gets label-preserving copies (§2). A copy enters a CV training fold only when its source clip is in that fold, and copies inherit their source's weight (×3 for the trees). Held-out clips never have copies in training, so this is leak-free.
+
+| copies per checked clip | 0 | 6 | 14 | **24** | 36 |
+|---|---|---|---|---|---|
+| LightGBM (clip) | 0.872 (0.788) | 0.882 (0.825) | 0.884 (0.852) | **0.892 (0.859)** | 0.881 (0.857) |
+| XGBoost (clip) | 0.872 (0.802) | 0.880 (0.836) | 0.884 (0.850) | **0.894 (0.859)** | — |
+| XGBoost (3 s windows) | 0.876 (0.816) | 0.885 (0.844) | — | **0.886 (0.863)** | — |
+| LogReg | 0.851 (0.788) | 0.866 (0.811) | — | 0.862 (0.825) | 0.861 (0.827) |
+| SVM | 0.847 (0.787) | **0.866 (0.802)** | — | 0.873 (0.822) | — |
+
+   The gain is concentrated where it was needed. Going from 0 to 6 copies, per-class MAP@3 rises by about +0.06 on the 7 classes with 40 checked clips and +0.04 on the other small classes (< 120 clips), while the large classes stay flat (+0.002). Beyond 24 copies nothing improves (36 copies: LightGBM 0.881 ± 0.009), so we stop at 24. For the SVM, 24 copies help alone but not in the ensemble (0.9076 vs 0.9094), and kernel-SVM cost grows quadratically with the number of rows, so the SVM keeps 6 copies.
+11. **EM strength.** Our members are now trained with the checked clips weighted ×3 *and* 24 copies each, so their posteriors are sharper and EM over-corrects. We use a damped adjustment, $q_i(c) \propto p_i(c)\,(\pi_c/\pi^{train}_c)^{\beta}$, and simulated two extreme cases on the out-of-fold predictions of the final ensemble:
+
+| β | no shift (prior-weighted) | train → balanced shift (unweighted) |
+|---|---|---|
+| 0 (no EM) | 0.909 | 0.873 |
+| 0.25 | 0.908 | 0.884 |
+| **0.5** | 0.902 | **0.888** |
+| 0.75 | 0.896 | 0.885 |
+| 1 (full EM) | 0.889 | 0.875 |
+
+   EM recovers the shifted prior well (r = 0.96 with the true checked prior), but full-strength adjustment overshoots in both cases. β = 0.5 is the best compromise. A paired public-LB check on the same model confirms it: β = 0.5 scored **0.886** and β = 1 scored 0.874 (submissions 7 and 8).
+12. **Final V3 members:** LightGBM and XGBoost on clip features, XGBoost on 3 s windows and LogReg (all with 24 copies), plus the RBF-SVM (6 copies). The prediction is the equal-weight geometric mean of the five, followed by EM prior adaptation with β = 0.5. The SVM and LogReg are weaker alone but make different errors: their correctness correlates 0.58–0.67 with the trees', while the trees correlate 0.76–0.83 with each other.
+13. **Tried and not adopted (second stage):** deeper or longer XGBoost (0.863 vs 0.865); a second window XGBoost with another seed (+0.0006, noise); 36 augmented copies; LDA projection + kNN over the clean clips (0.768 alone, lowers the ensemble at every blend weight); nearest-neighbour look-up of near-duplicate clips (the ensemble already gets 95% of those right); ExtraTrees and test-time augmentation (see the experiment log in `SUBMISSIONS.md` / README).
 
 %% code
-from src import v3_ensemble as V3
 from src.prior_em import em_prior, adjust
-V3_CLIP = ['lgbm_x', 'xgb_x', 'svm_x', 'logreg_x']       # clip-level members (stats + temporal extras)
-V3_WIN = [('lgbm', 'win3_lgbm_x'), ('xgb', 'win3_xgb_x')] # window-level members
-for name in V3_CLIP:
-    V3.run_base(name, do_cv=RUN_CV)
-for model, name in V3_WIN:
-    !{sys.executable} -m src.win_model base --win 3 --wpow 1.0 --model {model} --extra {'' if RUN_CV else '--no-cv'}
-V3_MEMBERS = V3_CLIP + [n for _, n in V3_WIN]
+# final V3: (level, member); every member uses base + temporal + pitch/harmonic features and the augmented
+# copies of the checked clips (src/aug_train.py: 24 copies, 6 for the SVM)
+V3_SPEC = [('clip', 'lgbm_xha3'), ('clip', 'xgb_xha3'), ('clip', 'svm_xha'), ('clip', 'logreg_xha3'),
+           ('win', 'win3_xgb_xha3')]
+EM_BETA = 0.5
+for level, name in V3_SPEC:
+    !{sys.executable} -m src.aug_train {level} {name} {'' if RUN_CV else '--no-cv'}
+V3_MEMBERS = [n for _, n in V3_SPEC]
 
 %% code
 Z = {n: np.load(FEAT / f'v3_{n}.npz') for n in V3_MEMBERS}
@@ -49,7 +86,7 @@ geo = lambda arrs: (lambda g: g / g.sum(1, keepdims=True))(np.exp(np.mean([np.lo
 n_c = np.bincount(y, minlength=C); pi_train = n_c / n_c.sum()
 p_ens = geo([Z[n]['test'] for n in V3_MEMBERS])
 pi_test = em_prior(p_ens, pi_train)
-p_v3 = adjust(p_ens, pi_train, pi_test)
+p_v3 = adjust(p_ens, pi_train, pi_test, EM_BETA)
 write_submission(test.id, p_v3, classes, f'{OUT}/submission_v3.csv')
 print('top-1 changed by EM prior adaptation:', f'{(p_v3.argmax(1) != p_ens.argmax(1)).mean():.3f}')
 if RUN_CV:
@@ -61,3 +98,17 @@ if RUN_CV:
         e = geo([Z[n]['oof'][m] for n in V3_MEMBERS if n != drop])
         rows.append((f'  ensemble without {drop}', map3_proba(yl, e, classes, pw), map3_proba(yl, e, classes)))
     display(pd.DataFrame(rows, columns=['model', 'wMAP@3 (pooled OOF)', 'unweighted']).round(4))
+    corr = pd.DataFrame({n: (Z[n]['oof'][m].argmax(1) == np.searchsorted(classes, yl)).astype(int) for n in V3_MEMBERS}).corr()
+    print('correlation of per-clip correctness between members:'); display(corr.round(2))
+
+%% code
+if RUN_CV:   # EM strength: simulate "no shift" (prior-weighted) and "train -> balanced checked prior"
+    def em_weighted(p, prior, w, iters=200):
+        pi = prior.copy()
+        for _ in range(iters):
+            q = p * (pi / prior); q /= q.sum(1, keepdims=True); pi = np.average(q, axis=0, weights=w)
+        return pi
+    pi_ns, pi_sh = em_weighted(oof_ens, pi_train, pw), em_weighted(oof_ens, pi_train, np.ones(len(yl)))
+    tab = [(b, map3_proba(yl, adjust(oof_ens, pi_train, pi_ns, b), classes, pw),
+               map3_proba(yl, adjust(oof_ens, pi_train, pi_sh, b), classes)) for b in (0, .25, .5, .75, 1)]
+    display(pd.DataFrame(tab, columns=['beta', 'no shift (weighted)', 'train->balanced (unweighted)']).round(4))

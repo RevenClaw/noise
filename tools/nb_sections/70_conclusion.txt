@@ -6,11 +6,15 @@
 | V1 → V2 | 0.737 → 0.805 | rich librosa features; trust weights from a leakage-free noise detector |
 | V2 → V3 | 0.805 → 0.851 | gradient-boosting + window-level models, equal-weight geometric ensemble |
 | V3 + EM | 0.851 → 0.860 | EM estimate of the shifted test prior |
+| + pitch features, 6 augmented copies | 0.857 → 0.871 | describe periodicity / harmonics; more clean examples of the rare classes |
+| 24 copies, damped EM (β = 0.5) | 0.871 → 0.886 | augmentation saturates around 24 copies; sharper posteriors need a gentler prior correction |
 
 **Lessons on noisy labels**
 1. Validate *only* on clean data, and weight it like the test distribution.
 2. Hard cleaning (drop or relabel) throws away correct hard examples. Soft trust weights and upweighting the clean subset are safer.
-3. Label noise also distorts the class *prior*, which can be corrected at test time with EM.
+3. Label noise also distorts the class *prior*, which can be corrected at test time with EM. How strongly to correct depends on how the models were trained, so validate the strength too.
+4. When the clean subset is tiny, *multiply it*: label-preserving augmentation of the checked clips was worth more than any noise-handling trick, and its gain landed exactly on the classes that have almost no unchecked data.
+5. Look at the errors before adding capacity: the jump from pitch features came from noticing that the feature set had no notion of periodicity.
 
 ## 8. Individual contributions
 See `CONTRIBUTIONS.md` and the commit history of the GitHub repository.

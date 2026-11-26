@@ -7,9 +7,13 @@
 | `sub-v02-2026-11-23` | V2 SVM + confidence weights | 0.830 | 0.805 |
 | `sub-v03-2026-11-23` | V3 ensemble (base features, no EM) | 0.876 | 0.851 |
 | `sub-v04-2026-11-23` | + EM test-prior adaptation | — | 0.860 |
-| `sub-v05-2026-11-23` | **V3 final**: all 6 members on extended features + EM | **0.881** | 0.857 |
+| `sub-v05-2026-11-23` | first-stage V3: all 6 members on extended features + EM | 0.881 | 0.857 |
+| `sub-v06-2026-11-26` | + pitch/harmonic features + 6 augmented copies per checked clip | 0.893 | 0.871 |
+| `sub-v07-2026-11-26` | 24 copies, EM β = 0.5 | 0.908 | **0.886** |
+| `sub-v08-2026-11-26` | same model with EM β = 1 (paired check) | 0.908 | 0.874 |
+| final (see `SUBMISSIONS.md`) | **V3 final**: as sub-v07 with the 24-copy LogReg (this notebook's `submission_v3.csv`) | **0.909** | see log |
 
-Submissions 4 and 5 differ by 0.0025 on the public LB. That is far below the public split's standard error (about ±0.016 with 478 clips), and they disagree on only 8% of top-1 predictions. We pick the final model by checked-CV, where it is better (+0.005 wMAP@3, +0.013 unweighted after EM), rather than chase the public 30%.
+A single public score has a standard error of about ±0.016 (478 clips), so we choose models by checked-CV. Paired comparisons of two submissions that differ in one setting are more reliable, because most predictions are shared. That is how we confirmed the EM strength.
 
 The full log is in `SUBMISSIONS.md`. The analyses below use the V3 ensemble's out-of-fold predictions on the checked clips and need `RUN_CV = True`.
 
