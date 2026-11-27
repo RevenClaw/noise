@@ -47,6 +47,18 @@ def xgbc(seed=0, **kw):
     return xgb.XGBClassifier(**p)
 
 
+def catb(seed=0, **kw):
+    """CatBoost (symmetric/oblivious trees, ordered boosting): a third boosting family for diversity."""
+    from catboost import CatBoostClassifier
+    p = dict(loss_function="MultiClass", iterations=1500, learning_rate=0.08, depth=6, border_count=64,
+             l2_leaf_reg=3.0, random_seed=seed, verbose=0, allow_writing_files=False,
+             task_type="GPU" if XGB_DEVICE == "cuda" else "CPU", thread_count=min(14, os.cpu_count() or 4))
+    if p["task_type"] == "CPU":
+        p["rsm"] = 0.2  # column subsampling (CPU only for multiclass)
+    p.update(kw)
+    return CatBoostClassifier(**p)
+
+
 def logreg(C=0.05, seed=0):
     return make_pipeline(StandardScaler(), LogisticRegression(C=C, max_iter=3000, random_state=seed))
 

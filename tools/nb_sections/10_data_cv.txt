@@ -34,3 +34,14 @@ ax[1].set_xlabel('duration (s)'); ax[1].legend(); ax[1].set_title('Duration'); p
 * **The checked set is nearly class-balanced, but the test set is not.** 34 classes have 10 checked clips and 7 small classes have 40, while class sizes range from 42 to 242. Scoring the checked folds unweighted gives V1 **0.604**, but V1's public LB is **0.737**. Weighting each checked clip by $n_c/\text{checked}_c$ (so the checked set mimics the training class sizes) gives **0.734**. All CV numbers below therefore use this **prior-weighted MAP@3** (*wMAP@3*).
 * Later we found that the test prior is somewhat *flatter* than the training sizes (§5.3), so wMAP@3 overestimates the later models by about 0.02. Every weighting we tried ranks the models the same way, so model selection is unaffected.
 * Unlike what the problem statement says, the 7 classes with 40 checked clips are all among the smallest ones.
+
+%% code
+# within-class duration shift: unchecked vs checked clips of the same class
+med = train.groupby(['label', 'checked']).dur.median().unstack()
+med.columns = ['unchecked', 'checked']; med['ratio'] = med.unchecked / med.checked
+print('median duration (s), classes where unchecked clips are >= 2.5x longer than checked ones:')
+display(med[med.ratio >= 2.5].sort_values('ratio', ascending=False).round(1).T)
+print(f"classes with ratio >= 2: {(med.ratio >= 2).sum()} of {C}; ratio <= 0.8: {(med.ratio <= 0.8).sum()}")
+
+%% md
+* **The duration shift is mostly *within* classes.** For many classes the unchecked clips are 2–7× longer than the checked (and test-like) clips of the same class, for example C30, C35 and C40. C35 is also one of the weakest classes of the final model (§6). A model could therefore learn "class X = long clip", which does not transfer to the short test clips. Long unchecked clips are also noisier: the V2 noise detector agrees with the given label for 71% of unchecked clips of 1–8 s but only 62% of those over 8 s. We tested two fixes in V3 (§5.2, item 13): dropping the duration features and re-weighting unchecked clips by the test/unchecked duration ratio. Neither helped. Duration is genuinely informative because the checked folds have the same durations as the test set, and the 3 s window model already trains on test-length excerpts of the long clips.
