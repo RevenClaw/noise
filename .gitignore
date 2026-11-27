@@ -9,3 +9,4 @@ __pycache__/
 catboost_info/
 kaggle_kernel/final_submission.ipynb
 logs/
+models/

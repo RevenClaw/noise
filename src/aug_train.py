@@ -151,7 +151,11 @@ def _save_oof(name, r):
         print(f"{name:14s} CV wMAP {r['mean']:.4f} ± {r['std']:.4f} unw {r['unweighted']:.4f}", flush=True)
 
 
-def _save(name, r, test_p, t):
+def _save(name, r, test_p, t, model=None):
+    if model is not None:  # trained artifact for inference (course/TA requirement): <FEAT>/../models/<name>.joblib
+        import joblib
+        (FEAT.parent / "models").mkdir(exist_ok=True)
+        joblib.dump(model, FEAT.parent / "models" / f"{name}.joblib")
     if r is None:
         np.savez(FEAT / f"v3_{name}.npz", test=test_p)
         print(f"{name:14s} fitted (no CV)  {time.time()-t:.0f}s", flush=True)
@@ -201,7 +205,8 @@ def run_clip(name, do_cv=True):
     r = run_cv(fp, train, classes, seeds=SEEDS, verbose=False, n_jobs=jobs) if do_cv else None
     _save_oof(name, r)
     Xf, yf, wf = train_set(np.arange(len(y)))
-    _save(name, r, M.full_proba(M.fit(make(), Xf, yf, wf), Ft, C), t)
+    model = M.fit(make(), Xf, yf, wf)
+    _save(name, r, M.full_proba(model, Ft, C), t, model)
     return r
 
 
@@ -248,7 +253,7 @@ def run_win(name, do_cv=True, wpow=1.0, w_chk=3.0):
     _save_oof(name, r)
     Xf, yf, wf = train_set(np.arange(len(y)))
     m = M.fit(make_model(kind, **over), Xf, yf, wf)
-    _save(name, r, clip_mean(M.full_proba(m, Xwt, C), gte, len(test)), t)
+    _save(name, r, clip_mean(M.full_proba(m, Xwt, C), gte, len(test)), t, m)
     return r
 
 

@@ -76,8 +76,13 @@ from src.prior_em import em_prior, adjust
 V3_SPEC = [('clip', 'lgbm_xha3'), ('clip', 'xgb_xha3'), ('clip', 'svm_xha'), ('clip', 'logreg_xha3'),
            ('win', 'win3_xgb_xha3')]
 EM_BETA = 0.5
-for level, name in V3_SPEC:
-    !{sys.executable} -m src.aug_train {level} {name} {'' if RUN_CV else '--no-cv'}
+import subprocess
+for level, name in V3_SPEC:  # fits each member, saves its test probabilities and the fitted model (models/<name>.joblib)
+    r = subprocess.run([sys.executable, '-m', 'src.aug_train', level, name] + ([] if RUN_CV else ['--no-cv']),
+                       capture_output=True, text=True)
+    print(r.stdout[-1500:])
+    if r.returncode:  # stop here instead of failing later on a missing file
+        raise RuntimeError(f'{name} failed:\n{r.stderr[-3000:]}')
 V3_MEMBERS = [n for _, n in V3_SPEC]
 
 %% code
