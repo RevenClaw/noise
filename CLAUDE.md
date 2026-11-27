@@ -2,7 +2,7 @@
 
 Read this before touching anything. It gives the current state, the rules, how to evaluate an idea, what already improved the score, and what was tried and failed, so the work isn't repeated.
 
-## 0. Status (updated 2026-11-27 18:00 IST)
+## 0. Status (updated 2026-11-27 20:45 IST)
 
 - **Kaggle deadline: 2026-11-27 18:30 UTC = 28 Nov 00:00 IST.** After that, nothing counts.
 - **Only the LAST submission before the deadline counts** (course rule). The leaderboard's own "best" doesn't matter.
@@ -13,11 +13,9 @@ Read this before touching anything. It gives the current state, the rules, how t
 - **Best public score: sub-v10 0.8875** (the final notebook file, submitted 27 Nov 17:53 IST, tag `sub-v10-2026-11-27` at 356a0a9). Earlier: sub-v07 0.886, sub-v09 0.885.
 - **Final upload done:** `submissions/v3_final_notebook.csv` was submitted as sub-v10 (0.8875). It is the last submission so far. If anything else is submitted before the deadline, re-submit the chosen final file **last**.
 - **Kaggle quota:** 5 submissions per day, reset at 00:00 UTC (05:30 IST). 1 used on 27 Nov (sub-v10).
-- **Untagged submission:** `v5_upgrade6_em.csv` (public 0.878) was submitted on 26 Nov from outside this repo. It is logged as untagged in `SUBMISSIONS.md`; the user has been asked who made it.
-- **Still needs the user:**
-  - Approval to push to GitHub (`origin` = `git@github.com:RevenClaw/noise.git`): local `main` is ahead of `origin/main`, and the `sub-v06`…`sub-v10` tags are not pushed. The TA must be added as a collaborator. A teammate's branch `origin/aryav/v5-blend` probably holds the source of the untagged `v5_upgrade6_em.csv`.
-  - Approval to push `kaggle_kernel/` as a private Kaggle kernel.
-  - Team names and roles for `CONTRIBUTIONS.md`.
+- **Tags:** `sub-v01` … `sub-v10` plus `sub-v08b-2026-11-26` (Aryav Jain's `v5_upgrade6_em.csv`, commit `065c806`) are pushed to GitHub (`RevenClaw/noise`). The TA is a collaborator.
+- **Kaggle kernel:** `kaggle_kernel/` pushed as private kernel `shradulsharma/listening-past-the-noise-final` on 27 Nov 20:45 IST (fit-only run, `RUN_CV=False`).
+- **Still open (by 10 Dec):** fill in the remaining members in `CONTRIBUTIONS.md` and add a contributions summary to the report; presentation slides.
 
 ## 1. Hard rules (from `Project-Instructions.pdf` and `ML Project Statements.pdf`; breaking these makes the work invalid)
 
