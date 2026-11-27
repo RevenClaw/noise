@@ -5,8 +5,8 @@ add anything not visible in the commits** (analysis, discussions, slides, experi
 
 | Member | Git identity | Contributions (with commits / tags) |
 |---|---|---|
-| Shradul Sharma | `RevenClaw` (30 commits) | Data loading and checked-only CV with prior-weighted MAP@3 (`src/cv.py`); librosa feature extraction (base, temporal extras, 3 s windows, pitch/harmonic, modulation/CQT); V1 baseline; V2 noise detector and confidence-weighted SVM; V3 ensemble, window model, EM test-prior adaptation and its strength (β); augmentation of the checked clips; error analyses and EDA; final notebook; submissions sub-v01 … sub-v10 |
-| Aryav Jain | `Aryav Jain` (1 commit, branch `aryav/v5-blend`) | V5 blend: upgraded the V4 members to the latest augmented variants, blend search, EM β check and a self-training experiment with augmented copies (`experiments/`, commit `065c806`); submission sub-v08b (public 0.878) |
+| Shradul Sharma | `RevenClaw` (30 commits) | Data loading and checked-only CV with prior-weighted MAP@3 (`src/cv.py`); librosa feature extraction (base, temporal extras, 3 s windows, pitch/harmonic, modulation/CQT); V1 baseline; V2 noise detector and confidence-weighted SVM; V3 ensemble, window model, EM test-prior adaptation and its strength (β); augmentation of the checked clips; error analyses and EDA; final notebook; submissions sub-v01 … sub-v08, sub-v09b, sub-v10 |
+| Aryav Jain | `Aryav Jain` (1 commit, branch `aryav/v5-blend`) | V5 blend: upgraded the V4 members to the latest augmented variants, blend search, EM β check and a self-training experiment with augmented copies (`experiments/`, commit `065c806`); submission sub-v09 (public 0.878) |
 | _member 3_ | | _to be filled in_ |
 | _member 4_ | | _to be filled in_ |
 

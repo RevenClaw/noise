@@ -10,10 +10,10 @@ Read this before touching anything. It gives the current state, the rules, how t
   - Members: `lgbm_xha3`, `xgb_xha3`, `svm_xha`, `logreg_xha3`, `win3_xgb_xha3`.
   - Combined by an equal-weight geometric mean, then EM prior adaptation with β = 0.5.
   - Checked CV: wMAP@3 **0.9097**, unweighted 0.8739, unweighted after EM(0.5) **0.8849**.
-- **Best public score: sub-v10 0.8875** (the final notebook file, submitted 27 Nov 17:53 IST, tag `sub-v10-2026-11-27` at 356a0a9). Earlier: sub-v07 0.886, sub-v09 0.885.
+- **Best public score: sub-v10 0.8875** (the final notebook file, submitted 27 Nov 17:53 IST, tag `sub-v10-2026-11-27` at 356a0a9). Earlier: sub-v07 0.886, sub-v09b 0.885.
 - **Final upload done:** `submissions/v3_final_notebook.csv` was submitted as sub-v10 (0.8875). It is the last submission so far. If anything else is submitted before the deadline, re-submit the chosen final file **last**.
 - **Kaggle quota:** 5 submissions per day, reset at 00:00 UTC (05:30 IST). 1 used on 27 Nov (sub-v10).
-- **Tags:** `sub-v01` … `sub-v10` plus `sub-v08b-2026-11-26` (Aryav Jain's `v5_upgrade6_em.csv`, commit `065c806`) are pushed to GitHub (`RevenClaw/noise`). The TA is a collaborator.
+- **Tags:** one per submission, `sub-v01` … `sub-v10` plus `sub-v09b`: `sub-v09-2026-11-26` is Aryav Jain's `v5_upgrade6_em.csv` (his commit `065c806`, his tag), `sub-v09b-2026-11-26` is our `v3_final_aug24_em05.csv` (735f22e). All pushed to GitHub (`RevenClaw/noise`). The TA is a collaborator.
 - **Kaggle kernel:** `kaggle_kernel/` pushed as private kernel `shradulsharma/listening-past-the-noise-final` on 27 Nov 20:45 IST (fit-only run, `RUN_CV=False`).
 - **Still open (by 10 Dec):** fill in the remaining members in `CONTRIBUTIONS.md` and add a contributions summary to the report; presentation slides.
 
@@ -101,7 +101,7 @@ All CV numbers are checked CV over 2 seeds × 5 folds. "u" = unweighted.
 | sub-v06 | + 139 pitch/harmonic features + 6 augmented copies of each checked clip | 0.893 | 0.871 |
 | sub-v07 | 24 augmented copies (3 rounds), 5 members, EM **β = 0.5** | 0.908 | **0.886** |
 | sub-v08 | Same as v07 with β = 1 (paired check) | 0.908 | 0.874 |
-| sub-v09 | As v07 with LogReg also on 24 copies (= final V3) | 0.9094 (0.9097 in the notebook re-run) | 0.885 |
+| sub-v09b | As v07 with LogReg also on 24 copies (= final V3) | 0.9094 (0.9097 in the notebook re-run) | 0.885 |
 
 ### 5.1 Label-noise handling (`src/noise.py`, `src/v2_noise.py`)
 
