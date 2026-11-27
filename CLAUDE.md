@@ -2,7 +2,7 @@
 
 Read this before touching anything. It gives the current state, the rules, how to evaluate an idea, what already improved the score, and what was tried and failed, so the work isn't repeated.
 
-## 0. Status (updated 2026-11-27 13:15 IST)
+## 0. Status (updated 2026-11-27 18:00 IST)
 
 - **Kaggle deadline: 2026-11-27 18:30 UTC = 28 Nov 00:00 IST.** After that, nothing counts.
 - **Only the LAST submission before the deadline counts** (course rule). The leaderboard's own "best" doesn't matter.
@@ -10,15 +10,12 @@ Read this before touching anything. It gives the current state, the rules, how t
   - Members: `lgbm_xha3`, `xgb_xha3`, `svm_xha`, `logreg_xha3`, `win3_xgb_xha3`.
   - Combined by an equal-weight geometric mean, then EM prior adaptation with β = 0.5.
   - Checked CV: wMAP@3 **0.9097**, unweighted 0.8739, unweighted after EM(0.5) **0.8849**.
-- **Best public scores:** sub-v07 **0.886**, then sub-v09 0.885 (same model as the notebook; top-1 differs on 0.3% of clips). We were 3rd of 6 on 26 Nov.
-- **Pending: final upload.**
-  - File: `submissions/v3_final_notebook.csv`, a copy of the notebook's `submission_v3.csv`.
-  - Submit it as **sub-v10** and tag `sub-v10-2026-11-27` at the commit that produced it.
-  - It must be the **very last** submission. If you submit experiments today, re-submit the chosen final file last.
-- **Kaggle quota:** 5 submissions per day, reset at 00:00 UTC (05:30 IST). None had been used on 27 Nov as of 13:15 IST.
+- **Best public score: sub-v10 0.8875** (the final notebook file, submitted 27 Nov 17:53 IST, tag `sub-v10-2026-11-27` at 356a0a9). Earlier: sub-v07 0.886, sub-v09 0.885.
+- **Final upload done:** `submissions/v3_final_notebook.csv` was submitted as sub-v10 (0.8875). It is the last submission so far. If anything else is submitted before the deadline, re-submit the chosen final file **last**.
+- **Kaggle quota:** 5 submissions per day, reset at 00:00 UTC (05:30 IST). 1 used on 27 Nov (sub-v10).
 - **Untagged submission:** `v5_upgrade6_em.csv` (public 0.878) was submitted on 26 Nov from outside this repo. It is logged as untagged in `SUBMISSIONS.md`; the user has been asked who made it.
 - **Still needs the user:**
-  - GitHub remote URL, so commits and **all tags** can be pushed. The TA must be added as a collaborator.
+  - Approval to push to GitHub (`origin` = `git@github.com:RevenClaw/noise.git`): local `main` is ahead of `origin/main`, and the `sub-v06`…`sub-v10` tags are not pushed. The TA must be added as a collaborator. A teammate's branch `origin/aryav/v5-blend` probably holds the source of the untagged `v5_upgrade6_em.csv`.
   - Approval to push `kaggle_kernel/` as a private Kaggle kernel.
   - Team names and roles for `CONTRIBUTIONS.md`.
 
@@ -33,7 +30,7 @@ Read this before touching anything. It gives the current state, the rules, how t
 - **No hand labelling.** No labelling by ear and no LLM-made predictions. Listening is only for understanding the data.
 - **Allowed noise methods:** sample weighting, CV filtering/relabelling, EM over the true label, self-training, and label propagation.
 - **Every Kaggle submission needs:**
-  - A git tag `sub-vNN-YYYY-MM-DD` at the commit that produced it. The next one is **sub-v10**.
+  - A git tag `sub-vNN-YYYY-MM-DD` at the commit that produced it. The next one is **sub-v11**.
   - A row in `SUBMISSIONS.md`: tag, date, model, checked-CV, public LB, notes.
 - **Final notebook:** contains 3 model versions (V1, V2, V3), each writing a CSV, plus markdown analysis. It is mirrored on GitHub.
 - **Commits:**
@@ -206,6 +203,11 @@ All CV numbers are checked CV over 2 seeds × 5 folds. "u" = unweighted.
 | Dropping / relabelling flagged noisy rows | Always worse than weighting |
 | OOF-tuned blend weights or stacking | Overfits 620 clips; equal geo mean is as good |
 | EM with β = 1 | −0.012 on the LB vs β = 0.5 (paired) |
+| Drop duration features (`_nd`: `duration`, `trimmed_duration`, `env_bursts`, `n_win`), 27 Nov | XGB 0.8825 vs 0.8937; SVM same; LogReg +0.003, neutral in the ensemble. Duration is informative: checked folds have test-like durations |
+| Duration importance weights for unchecked clips (`_dw`, test/unchecked log-duration histogram ratio), 27 Nov | LogReg 0.8585 vs 0.8651 |
+| CatBoost (`cat_xha3`, GPU, 1500 iters, depth 6), 27 Nov | 0.8741 alone (u 0.844); as 6th member +0.0019 w / −0.0005 unw+EM.5; replacing XGB is worse. About 50 min on the GPU |
+| Global sharpness `p^s` before EM | Equivalent to changing β; no gain |
+| Modulation / tempogram / CQT block (`src/features_mod.py`, 246 features, `_m`), 27 Nov | LGBM 0.8853 vs 0.8916, XGB 0.8896 vs 0.8937, SVM 0.8632 vs 0.8659, LogReg 0.8629 vs 0.8618. Swapping in `xgb_xha3_m` gave ensemble +0.0018 / +0.0043, the same size as swapping in a seed-1 retrain of an unchanged member (+0.0040), so it is noise |
 
 ## 7. Where the remaining error is (final V3 OOF on checked clips)
 
@@ -222,7 +224,7 @@ All CV numbers are checked CV over 2 seeds × 5 folds. "u" = unweighted.
 
 Time left is short. Each member's CV + fit takes 10–50 min; see §9.
 
-1. **CatBoost member** on `statsxh` + 24 copies (allowed; v1.2.10 is installed in `ps4`).
+1. ~~CatBoost member~~ (tried 27 Nov, see §6).
    - Its ordered boosting and different regularisation may decorrelate from LGBM/XGB.
    - Use `task_type="GPU"` if the GPU is back; otherwise watch the threads.
    - Add a `CLIP` entry in `src/aug_train.py`. `M.fit` passes `sample_weight` directly.
@@ -235,7 +237,9 @@ Time left is short. Each member's CV + fit takes 10–50 min; see §9.
 6. **GMM supervectors / Fisher vectors** on the frame MFCCs (`features/{split}_frames.npz` exist), used by an SVM or LogReg member. This is a new information source. The other group's main branch used Fisher vectors + label propagation and reached 0.836 public on its own.
 7. **Label propagation / kNN graph** over all train + test clips in a scaled feature space (an allowed noise method). It would only be worth adding as a member if it is decorrelated.
 
-**Acceptance bar for any change:** ensemble wMAP ≥ 0.9097 **and** unw+EM.5 ≥ 0.8849 (both, beyond the noise floor of about 0.003), checked with `src/ens_eval.py`. Don't chase single public-LB numbers.
+**Acceptance bar for any change:** ensemble wMAP ≥ 0.9097 **and** unw+EM.5 ≥ 0.8849, checked with `src/ens_eval.py`. Don't chase single public-LB numbers.
+
+**Noise reference (27 Nov):** retraining one member with another seed changes the ensemble by up to ±0.004 on unw+EM.5. `src/ens_boot.py` (paired bootstrap over clips) reports "P = 0.97" for such a seed swap, because the bootstrap doesn't see training randomness. So a swap needs to beat **+0.005 on both scores** before it counts. Always compare against a seed-swap reference, for example `win3_xgb_xha3` → `win3_xgb_xha3b`.
 
 ## 9. How to evaluate an idea
 
@@ -279,7 +283,7 @@ python -c "from src.v3_ensemble import submit_v3; submit_v3([...], tag='<file_st
    ```
 3. Read the score: `kaggle competitions submissions -c project4 | head -5`.
 4. Tag and log:
-   - `git tag sub-vNN-YYYY-MM-DD <commit>` (date of the submission in IST; next is **sub-v10**).
+   - `git tag sub-vNN-YYYY-MM-DD <commit>` (date of the submission in IST; next is **sub-v11**).
    - Add a row to `SUBMISSIONS.md` and commit it.
 5. **The final submission must be last.**
    - Unless a new model beats the acceptance bar in §8, the final file is `submissions/v3_final_notebook.csv`.
@@ -310,6 +314,8 @@ python -c "from src.v3_ensemble import submit_v3; submit_v3([...], tag='<file_st
 | `src/augment.py`, `aug_train.py` | Augmentation rounds and members trained with copies (`CLIP` / `WIN` dicts) |
 | `src/prior_em.py` | EM prior estimation and damped adjustment |
 | `src/ens_eval.py` | Score any comma-separated set of cached members |
+| `src/ens_boot.py` | Paired bootstrap of two ensembles (compare with a seed-swap reference, §8) |
+| `src/features_mod.py` | Modulation / tempogram / CQT block (tested 27 Nov, not adopted) |
 | `src/extra_members.py`, `tta.py`, `self_train.py`, `vocab.py`, `ablate_gbm.py` | Experiments (not in the final model) |
 | `notebooks/01_eda.ipynb` | EDA |
 | `notebooks/final_submission.ipynb` | The deliverable |
